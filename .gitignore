@@ -31,7 +31,7 @@ data/working_memory.json
 data/cache.db
 
 # Project-specific — generated outputs
-outputs/
+output/
 
 # Testing
 .pytest_cache/

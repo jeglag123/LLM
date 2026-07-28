@@ -78,7 +78,7 @@ class BenchmarkRunner:
     基准评测运行器
 
     用法:
-        runner = BenchmarkRunner("configs/evaluation.yaml")
+        runner = BenchmarkRunner("config/evaluation.yaml")
         metrics = runner.run_benchmark(retriever=my_retriever, dataset="locomo")
         print(metrics.to_dict())
     """
@@ -88,7 +88,7 @@ class BenchmarkRunner:
         from pathlib import Path as _Path
         if not config_path:
             project_root = _Path(__file__).parent.parent.parent  # src/evaluation/ → 项目根
-            config_path = str(project_root / "configs" / "evaluation.yaml")
+            config_path = str(project_root / "config" / "evaluation.yaml")
         elif not _Path(config_path).is_absolute():
             project_root = _Path(__file__).parent.parent.parent
             config_path = str(project_root / config_path)
@@ -97,7 +97,7 @@ class BenchmarkRunner:
             self.cfg = yaml.safe_load(f)
 
         self.datasets_dir = Path(self.cfg.get("datasets_dir", "data/benchmarks"))
-        self.output_dir = Path(self.cfg.get("output_dir", "outputs/evaluations"))
+        self.output_dir = Path(self.cfg.get("output_dir", "output/evaluations"))
 
     def load_dataset(self, name: str, retriever=None) -> list[QuerySample]:
         """

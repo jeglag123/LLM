@@ -5,10 +5,10 @@
 用途：
   - 一键运行完整基准评测流程
   - 自动执行消融实验并生成对比报告
-  - 结果保存到 outputs/evaluations/
+  - 结果保存到 output/evaluations/
 
 运行方式：
-    python scripts/run_evaluation.py [--dataset locomo] [--ablation]
+    python tools/run_evaluation.py [--dataset locomo] [--ablation]
 """
 
 import sys
@@ -96,7 +96,7 @@ def run_evaluation(dataset: str = "builtin", run_ablation: bool = False):
     
     # 导出 CSV
     print(f"\n[4/4] 导出结果...")
-    output_dir = Path("outputs/evaluations")
+    output_dir = Path("output/evaluations")
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"   结果已保存到: {output_dir}/")
     

@@ -9,10 +9,10 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
 
   body {
-    background: linear-gradient(135deg, #0a0e1a 0%, #111827 50%, #0f172a 100%);
+    background: linear-gradient(135deg, #0c0a09 0%, #1c1917 50%, #0c0a09 100%);
     font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
     overflow: hidden;
-    color: #e5e7eb;
+    color: #fafaf9;
   }
 
   #graph-container {
@@ -96,7 +96,7 @@
   }
 
   #detail-panel h3 {
-    color: #3b82f6;
+    color: #6366f1;
     margin-bottom: 12px;
     font-size: 16px;
     border-bottom: 1px solid rgba(59, 130, 246, 0.2);
@@ -140,8 +140,8 @@
   }
 
   #detail-panel .close-btn:hover {
-    border-color: #3b82f6;
-    color: #3b82f6;
+    border-color: #6366f1;
+    color: #6366f1;
   }
 
   /* 统计栏 */
@@ -167,7 +167,7 @@
   }
 
   #stats-bar .stat-label { color: #9ca3af; }
-  #stats-bar .stat-value { color: #3b82f6; font-weight: 600; }
+  #stats-bar .stat-value { color: #6366f1; font-weight: 600; }
 
   /* 控制提示 */
   #controls-hint {
@@ -191,7 +191,7 @@
     border-radius: 4px;
     padding: 1px 5px;
     font-size: 10px;
-    color: #3b82f6;
+    color: #6366f1;
   }
 
   /* BFS按钮 */
@@ -199,7 +199,7 @@
     position: absolute;
     right: 20px;
     bottom: 20px;
-    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    background: linear-gradient(135deg, #6366f1, #818cf8);
     border: none;
     color: white;
     padding: 10px 20px;
@@ -288,7 +288,7 @@
   <div class="legend-item"><div class="legend-dot" style="background:#06b6d4;"></div>情景记忆</div>
   <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;"></div>语义记忆</div>
   <div style="color:#9ca3af;margin:8px 0 6px;font-weight:600;">关系类型</div>
-  <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div>相关</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#6366f1;"></div>相关</div>
   <div class="legend-item"><div class="legend-dot" style="background:#10b981;"></div>展开</div>
   <div class="legend-item"><div class="legend-dot" style="background:#ef4444;"></div>矛盾</div>
   <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;"></div>因果</div>
@@ -310,7 +310,7 @@ const COLORS = {
   episodic: '#06b6d4',    // 青色 - 情景记忆
   semantic: '#f59e0b',    // 金色 - 语义记忆
   archived: '#6b7280',    // 灰色 - 归档
-  related: '#3b82f6',     // 蓝色 - 相关
+  related: '#6366f1',     // 蓝色 - 相关
   elaborates: '#10b981',  // 绿色 - 展开
   contradicts: '#ef4444', // 红色 - 矛盾
   causes: '#f59e0b',      // 黄色 - 因果

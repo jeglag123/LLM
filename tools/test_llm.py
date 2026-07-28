@@ -8,7 +8,7 @@
   - 输出模型名称、响应延迟、token 用量等关键信息
 
 运行方式：
-    python scripts/test_llm.py
+    python tools/test_llm.py
 """
 
 import sys
@@ -42,7 +42,7 @@ if str(PROJECT_ROOT) not in sys.path:
   - 验证五信号混合检索权重配置
 
 运行方式：
-    python scripts/test_llm.py
+    python tools/test_llm.py
 """
 
 import sys
@@ -92,7 +92,7 @@ def check_env():
     test(" API Key 已配置", len(api_key) > 20, f"长度={len(api_key)}")
 
     import yaml
-    with open(PROJECT_ROOT / "configs" / "llm.yaml", "r", encoding="utf-8") as f:
+    with open(PROJECT_ROOT / "config" / "llm.yaml", "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     provider = cfg.get("active", "")
     provider_cfg = cfg.get("providers", {}).get(provider, {})
@@ -246,14 +246,14 @@ def test_code_integrity():
     print("-" * 40)
 
     files = [
-        "start.py", "demo/app.py", "demo/neural_graph.html",
-        "configs/llm.yaml", "configs/memory.yaml", "configs/evaluation.yaml",
+        "frontend/app.py", "frontend/neural_graph.html",
+        "config/llm.yaml", "config/memory.yaml", "config/evaluation.yaml",
         "src/llm/client.py", "src/agent/conversation.py",
         "src/memory/storage.py", "src/memory/graph.py", "src/memory/importance.py", "src/memory/forgetting.py",
         "src/retrieval/hybrid.py", "src/retrieval/bm25.py",
         "src/embedding/model.py",
         "src/evaluation/benchmark.py", "src/evaluation/judge.py",
-        "scripts/test_llm.py", "scripts/run_evaluation.py",
+        "tools/test_llm.py", "tools/run_evaluation.py",
         "tests/test_all.py",
     ]
     for f in files:
@@ -262,7 +262,7 @@ def test_code_integrity():
 
     # 语法检查
     import py_compile
-    py_files = ["start.py", "demo/app.py", "src/llm/client.py", "src/agent/conversation.py",
+    py_files = ["frontend/app.py", "src/llm/client.py", "src/agent/conversation.py",
                 "src/memory/storage.py", "src/memory/graph.py", "src/memory/importance.py",
                 "src/memory/forgetting.py", "src/retrieval/hybrid.py", "src/retrieval/bm25.py",
                 "src/embedding/model.py", "src/evaluation/benchmark.py", "src/evaluation/judge.py"]

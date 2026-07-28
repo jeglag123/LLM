@@ -1,13 +1,20 @@
 """
-模块 G: 对话 Agent 主控 — 单轮闭环编排
+模块 G: 对话 Agent 主控 — 单轮闭环编排 + ReAct 工具推理
 
 核心流程（每轮对话）：
-  用户消息 → 混合检索 → 构建提示词 → LLM 生成回复 → 异步写入管线
+  用户消息 → 混合检索 → ReAct 推理循环（工具调用） → 回复
+  → 异步写入管线
+
+新增功能：
+  - ReAct 推理：Agent 可自主调用工具（计算器、搜索、天气、记忆查询等）
+  - 工具系统：可扩展的工具注册中心
+  - 推理追踪：每步推理过程可记录和展示
 
 设计原则：
   - 单轮闭环：每次调用独立处理一轮对话
   - 异步写入：回复先返回给用户，记忆写入在后台执行
   - 提示词模板化：记忆区段有独立的 token 预算控制
+  - 可降级：没有工具时行为与之前完全一致
 """
 
 from __future__ import annotations
@@ -28,13 +35,14 @@ logger = logging.getLogger(__name__)
 # 提示词模板
 # ============================================================
 
-SYSTEM_PROMPT = """你是一个具有长期记忆能力的 AI 助手。你能够记住用户在之前的对话中分享过的信息、偏好和目标。
+SYSTEM_PROMPT = """你是一个具有长期记忆和工具调用能力的 AI 助手——LongMem Agent。你能够记住用户在之前的对话中分享过的信息、偏好和目标，并能够使用工具来获取信息、执行计算。
 
 你的回答应该：
 1. 基于用户提供的上下文信息和你的长期记忆来回答问题
 2. 如果记忆中有相关信息，自然地融入回答中，不要刻意提及"根据我的记忆"
 3. 如果记忆中没有相关信息，就基于你的知识正常回答
-4. 保持友好、专业、有帮助的态度"""
+4. 保持友好、专业、有帮助的态度
+5. 当用户需要计算、搜索、查天气等时，使用相应的工具"""
 
 
 MEMORY_CONTEXT_TEMPLATE = """【用户的长期记忆】（以下是你从之前的对话中积累的记忆，请参考这些信息来回答用户的问题）
@@ -56,6 +64,8 @@ class AgentTurnResult:
     tokens_used: int = 0
     latency_ms: float = 0.0
     error: str = ""
+    tool_calls: list = field(default_factory=list)           # 工具调用记录
+    reasoning_trace: str = ""                                 # ReAct 推理过程
 
 
 class ConversationAgent:
@@ -89,11 +99,11 @@ class ConversationAgent:
         from pathlib import Path
         project_root = Path(__file__).parent.parent.parent  # src/agent/ → 项目根
         if not llm_config_path:
-            llm_config_path = str(project_root / "configs" / "llm.yaml")
+            llm_config_path = str(project_root / "config" / "llm.yaml")
         elif not Path(llm_config_path).is_absolute():
             llm_config_path = str(project_root / llm_config_path)
         if not memory_config_path:
-            memory_config_path = str(project_root / "configs" / "memory.yaml")
+            memory_config_path = str(project_root / "config" / "memory.yaml")
         elif not Path(memory_config_path).is_absolute():
             memory_config_path = str(project_root / memory_config_path)
 
@@ -103,6 +113,10 @@ class ConversationAgent:
         # 工作记忆（内存中的最近 N 轮对话）
         self._working_memory: list[dict] = []
         self._working_max_turns = 10
+
+        # ReAct 引擎（延迟初始化）
+        self._react_engine = None
+        self._tools = None
 
         # 配置
         import yaml
@@ -170,26 +184,53 @@ class ConversationAgent:
             self._forgetter = ForgettingMechanism()
         return self._forgetter
 
+    def _get_react_engine(self):
+        """延迟初始化 ReAct 引擎"""
+        if self._react_engine is None:
+            from .react import ReActEngine
+            from .tools import create_default_registry, MemoryQueryTool, ReminderTool
+
+            # 创建工具注册中心（绑定记忆检索器）
+            retriever = self._get_retriever()
+            registry = create_default_registry(retriever=retriever)
+
+            # 绑定记忆检索工具到 retriever
+            memory_tool = registry.get("query_memory")
+            if memory_tool:
+                memory_tool.bind_retriever(retriever)
+
+            self._tools = registry
+
+            # 创建 ReAct 引擎
+            self._react_engine = ReActEngine(
+                llm_client=self._get_llm(),
+                tool_registry=registry,
+                max_steps=6,
+            )
+
+        return self._react_engine
+
     # ----------------------------------------------------------
     # 核心方法：单轮对话
     # ----------------------------------------------------------
 
-    async def turn(self, user_message: str, conversation_id: str = "", **kwargs) -> AgentTurnResult:
+    async def turn(self, user_message: str, conversation_id: str = "", use_react: bool = True, **kwargs) -> AgentTurnResult:
         """
         处理一轮用户对话（完整闭环）
 
         流程：
-        1. 混合检索相关记忆
-        2. 构建带记忆上下文的提示词
-        3. 调用 LLM 生成回复
-        4. 异步写入新记忆（不阻塞返回）
+        1. 更新工作记忆
+        2. 混合检索相关记忆
+        3. ReAct 推理循环（带工具调用）或直接 LLM 回复
+        4. 异步写入新记忆
 
         Args:
             user_message: 用户输入的消息
             conversation_id: 对话 ID（用于记忆隔离）
+            use_react: 是否使用 ReAct 推理（默认 True）
 
         Returns:
-            AgentTurnResult 包含回复、检索到的记忆等信息
+            AgentTurnResult 包含回复、检索到的记忆、工具调用等信息
         """
         import time
         start = time.monotonic()
@@ -206,30 +247,67 @@ class ConversationAgent:
             retriever = self._get_retriever()
             retrieved = retriever.retrieve(user_message)
 
-            # Step 3: 构建 LLM 提示词
-            messages = self._build_prompt(user_message, retrieved)
+            # Step 3: 判断是否使用 ReAct 推理
+            needs_tool = use_react and self._needs_tool_call(user_message)
 
-            # Step 4: 调用 LLM
-            llm = self._get_llm()
-            resp = await llm.chat(messages, **kwargs)
+            if needs_tool:
+                # --- ReAct 推理路径 ---
+                react_engine = self._get_react_engine()
 
-            # Step 5: 更新工作记忆（助手回复）
+                # 构建记忆上下文
+                memory_context = ""
+                if retrieved:
+                    lines = []
+                    for r in retrieved:
+                        lines.append(f"- [{r.layer}] {r.content} (相关度:{r.final_score:.2f})")
+                    memory_context = "\n".join(lines)
+
+                # 构建对话历史
+                conv_history = []
+                for turn in self._working_memory[:-1]:
+                    conv_history.append({"role": turn["role"], "content": turn["content"]})
+
+                # 运行 ReAct 循环
+                react_result = await react_engine.run(
+                    user_message=user_message,
+                    memory_context=memory_context,
+                    conversation_history=conv_history[-6:],
+                )
+
+                response = react_result.final_answer
+                tokens_used = react_result.tokens_used
+                tool_calls = [
+                    {"step": i, "action": s.action, "input": s.action_input, "result": s.observation[:100]}
+                    for i, s in enumerate(react_result.steps) if s.action
+                ]
+                reasoning_trace = react_engine.format_trace(react_result)
+            else:
+                # --- 直接 LLM 回复路径（原始行为） ---
+                messages = self._build_prompt(user_message, retrieved)
+                llm = self._get_llm()
+                resp = await llm.chat(messages, **kwargs)
+                response = resp.text
+                tokens_used = resp.total_tokens
+                tool_calls = []
+                reasoning_trace = ""
+
+            # Step 4: 更新工作记忆（助手回复）
             self._working_memory.append({
                 "role": "assistant",
-                "content": resp.text,
+                "content": response,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             })
             # 截断工作记忆
             if len(self._working_memory) > self.working_max_turns * 2:
                 self._working_memory = self._working_memory[-self.working_max_turns * 2:]
 
-            # Step 6: 记忆写入管线（标记 conversation_id）
-            written_ids = await self._async_write_pipeline(user_message, resp.text, conversation_id=conversation_id)
+            # Step 5: 记忆写入管线
+            written_ids = await self._async_write_pipeline(user_message, response, conversation_id=conversation_id)
 
             latency_ms = (time.monotonic() - start) * 1000
 
             return AgentTurnResult(
-                response=resp.text,
+                response=response,
                 retrieved_memories=[{
                     "id": r.memory_id,
                     "content": r.content[:100],
@@ -240,8 +318,10 @@ class ConversationAgent:
                     "act": round(r.score_graph_act, 3),
                 } for r in retrieved],
                 written_memory_ids=written_ids,
-                tokens_used=resp.total_tokens,
+                tokens_used=tokens_used,
                 latency_ms=latency_ms,
+                tool_calls=tool_calls,
+                reasoning_trace=reasoning_trace,
             )
 
         except Exception as e:
@@ -276,6 +356,45 @@ class ConversationAgent:
     # ----------------------------------------------------------
     # 内部方法
     # ----------------------------------------------------------
+
+    def _needs_tool_call(self, message: str) -> bool:
+        """启发式判断用户消息是否需要工具调用
+
+        通过关键词匹配快速判断，避免不必要的 ReAct 循环开销。
+        """
+        msg_lower = message.lower().strip()
+
+        # 不需要工具的场景（纯聊天）
+        no_tool_patterns = [
+            "你好", "hi", "hello", "在吗", "早上好", "下午好", "晚上好",
+            "谢谢", "感谢", "再见", "拜拜", "好的", "ok", "嗯",
+            "你是谁", "你能做什么", "你的名字",
+            "哈哈", "呵呵", "不错", "厉害",
+        ]
+        for pattern in no_tool_patterns:
+            if msg_lower == pattern or msg_lower.startswith(pattern):
+                return False
+
+        # 需要工具的场景
+        tool_patterns = [
+            "计算", "多少", "等于", "求和", "加减乘除",
+            "搜索", "查一下", "查找", "搜一下", "查询",
+            "天气", "多少度", "温度",
+            "记忆", "记得", "之前", "我说过", "我的目标", "我的计划",
+            "提醒", "记得提醒", "设置提醒",
+            "对比", "比较", "分析",
+        ]
+        for pattern in tool_patterns:
+            if pattern in msg_lower:
+                return True
+
+        # 包含数字运算
+        if any(op in msg_lower for op in ["+", "-", "×", "×", "÷", "="]):
+            if any(c.isdigit() for c in msg_lower):
+                return True
+
+        # 默认：长消息用 ReAct（可能有复杂需求），短消息直接回复
+        return len(msg_lower) > 20
 
     def _build_prompt(self, user_message: str, retrieved) -> list[dict]:
         """构建完整的 LLM 提示词（系统 + 记忆 + 历史 + 当前消息）"""

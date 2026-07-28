@@ -340,7 +340,7 @@ class TestBM25Scorer(unittest.TestCase):
 class TestHybridRetriever(unittest.TestCase):
     def test_weights_sum_to_one(self):
         import yaml
-        config_path = PROJECT_ROOT / "configs" / "memory.yaml"
+        config_path = PROJECT_ROOT / "config" / "memory.yaml"
         if config_path.exists():
             with open(config_path, "r", encoding="utf-8") as f:
                 cfg = yaml.safe_load(f)
@@ -434,9 +434,9 @@ class TestBenchmarkRunnerInit(unittest.TestCase):
     def test_init_with_custom_config(self):
         from src.evaluation.benchmark import BenchmarkRunner
         from pathlib import Path
-        runner = BenchmarkRunner(str(PROJECT_ROOT / "configs" / "evaluation.yaml"))
+        runner = BenchmarkRunner(str(PROJECT_ROOT / "config" / "evaluation.yaml"))
         self.assertEqual(runner.datasets_dir, Path("data/benchmarks"))
-        self.assertEqual(runner.output_dir, Path("outputs/evaluations"))
+        self.assertEqual(runner.output_dir, Path("output/evaluations"))
 
 
 class TestNDCGComputation(unittest.TestCase):
@@ -746,6 +746,164 @@ class TestSemanticMemory(unittest.TestCase):
         runner.load_dataset("builtin", retriever=mock_retriever)
         # 验证 add_link 被调用（形成边）
         self.assertGreater(mock_graph.add_link.call_count, 0)
+
+
+# =============================================================================
+# Tool System 测试
+# =============================================================================
+
+class TestCalculatorTool(unittest.TestCase):
+    """测试计算器工具"""
+
+    def setUp(self):
+        from src.agent.tools import CalculatorTool
+        self.tool = CalculatorTool()
+
+    def test_simple_addition(self):
+        result = self.tool.execute(expression="2 + 3")
+        self.assertTrue(result.success)
+        self.assertIn("5", result.output)
+
+    def test_complex_expression(self):
+        result = self.tool.execute(expression="2 + 3 * 4")
+        self.assertTrue(result.success)
+        self.assertIn("14", result.output)
+
+    def test_power(self):
+        result = self.tool.execute(expression="2 ** 10")
+        self.assertTrue(result.success)
+        self.assertIn("1024", result.output)
+
+    def test_empty_expression(self):
+        result = self.tool.execute(expression="")
+        self.assertFalse(result.success)
+
+    def test_get_schema(self):
+        schema = self.tool.get_schema()
+        self.assertIn("name", schema)
+        self.assertEqual(schema["name"], "calculator")
+
+
+class TestWeatherTool(unittest.TestCase):
+    """测试天气查询工具"""
+
+    def setUp(self):
+        from src.agent.tools import WeatherTool
+        self.tool = WeatherTool()
+
+    def test_known_city(self):
+        result = self.tool.execute(city="北京")
+        self.assertTrue(result.success)
+        self.assertIn("北京", result.output)
+
+    def test_unknown_city(self):
+        result = self.tool.execute(city="未知城市")
+        self.assertFalse(result.success)
+
+    def test_empty_city(self):
+        result = self.tool.execute(city="")
+        self.assertFalse(result.success)
+
+
+class TestWebSearchTool(unittest.TestCase):
+    """测试网络搜索工具"""
+
+    def setUp(self):
+        from src.agent.tools import WebSearchTool
+        self.tool = WebSearchTool(mode="simulated")
+
+    def test_known_query(self):
+        result = self.tool.execute(query="考研")
+        self.assertTrue(result.success)
+        self.assertIn("考研", result.output)
+
+    def test_empty_query(self):
+        result = self.tool.execute(query="")
+        self.assertFalse(result.success)
+
+
+class TestToolRegistry(unittest.TestCase):
+    """测试工具注册中心"""
+
+    def setUp(self):
+        from src.agent.tools import ToolRegistry, CalculatorTool, WeatherTool
+        self.registry = ToolRegistry()
+        self.registry.register(CalculatorTool())
+        self.registry.register(WeatherTool())
+
+    def test_register_and_get(self):
+        tool = self.registry.get("calculator")
+        self.assertIsNotNone(tool)
+        self.assertEqual(tool.name, "calculator")
+
+    def test_execute_registered(self):
+        result = self.registry.execute("calculator", expression="1 + 1")
+        self.assertTrue(result.success)
+
+    def test_execute_unknown(self):
+        result = self.registry.execute("nonexistent")
+        self.assertFalse(result.success)
+
+    def test_list_tools(self):
+        tools = self.registry.list_tools()
+        self.assertGreaterEqual(len(tools), 2)
+
+    def test_has_tool(self):
+        self.assertTrue(self.registry.has_tool("calculator"))
+        self.assertFalse(self.registry.has_tool("nonexistent"))
+
+
+class TestCreateDefaultRegistry(unittest.TestCase):
+    """测试默认工具注册"""
+
+    def test_default_registry_has_all_tools(self):
+        from src.agent.tools import create_default_registry
+        registry = create_default_registry()
+        self.assertTrue(registry.has_tool("calculator"))
+        self.assertTrue(registry.has_tool("web_search"))
+        self.assertTrue(registry.has_tool("get_weather"))
+        self.assertTrue(registry.has_tool("query_memory"))
+        self.assertTrue(registry.has_tool("set_reminder"))
+
+
+# =============================================================================
+# ReAct 解析器测试
+# =============================================================================
+
+class TestReActParser(unittest.TestCase):
+    """测试 ReAct 输出解析器"""
+
+    def setUp(self):
+        from src.agent.react import ReActParser
+        self.parser = ReActParser
+
+    def test_parse_thought(self):
+        text = "Thought: 我需要计算一下\nAction: calculator\nAction Input: 2+3"
+        thought = self.parser.parse_thought(text)
+        self.assertEqual(thought, "我需要计算一下")
+
+    def test_parse_action(self):
+        text = "Thought: 查天气\nAction: get_weather\nAction Input: 北京"
+        action = self.parser.parse_action(text)
+        self.assertEqual(action, "get_weather")
+
+    def test_parse_action_input(self):
+        text = "Action: calculator\nAction Input: 2 + 3 * 4\nThought: 继续"
+        inp = self.parser.parse_action_input(text)
+        self.assertEqual(inp, "2 + 3 * 4")
+
+    def test_parse_final_answer(self):
+        text = "Thought: 够了\nFinal Answer: 答案是42"
+        final = self.parser.parse_final_answer(text)
+        self.assertEqual(final, "答案是42")
+
+    def test_has_final_answer(self):
+        self.assertTrue(self.parser.has_final_answer("Final Answer: 好的"))
+        self.assertFalse(self.parser.has_final_answer("Thought: 继续"))
+
+    def test_has_action(self):
+        self.assertTrue(self.parser.has_action("Action: calculator"))
+        self.assertFalse(self.parser.has_action("Thought: 继续"))
 
 
 # =============================================================================

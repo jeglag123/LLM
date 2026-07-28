@@ -9,8 +9,8 @@
   - 📊 评测面板（运行 LLM 裁判和基准测试）
 
 启动方式:
-    streamlit run demo/app.py
-    或 python -m streamlit run demo/app.py
+    streamlit run frontend/app.py
+    或 python -m streamlit run frontend/app.py
 """
 
 from __future__ import annotations
@@ -78,95 +78,157 @@ is_dark = theme == "dark"
 
 st.markdown(f"""
 <style>
-/* ===== 主题系统 ===== */
+/* ===== 🎨 专业配色系统 — 暖调石板+靛蓝 ===== */
 :root {{
-    /* 共用色 */
-    --accent-blue: #3b82f6;
-    --accent-purple: #8b5cf6;
-    --accent-cyan: #06b6d4;
-    --accent-gold: #f59e0b;
-    --accent-green: #10b981;
-    --accent-red: #ef4444;
-    --border-glow: rgba(59, 130, 246, 0.3);
+    /* 品牌色 */
+    --primary: #6366f1;
+    --primary-light: #818cf8;
+    --primary-dark: #4f46e5;
+    --primary-subtle: rgba(99, 102, 241, 0.12);
+    --secondary: #8b5cf6;
+    --secondary-light: #a78bfa;
 
-    /* 当前主题色（由 Python 变量注入） */
-    --bg-primary: {'#0f172a' if is_dark else '#f5f5f4'};
-    --bg-secondary: {'#292524' if is_dark else '#e8e8e5'};
-    --bg-card: {'#292524' if is_dark else '#ffffff'};
-    --bg-card-hover: {'#263548' if is_dark else '#f0efed'};
-    --bg-glass: {'rgba(30, 41, 59, 0.85)' if is_dark else 'rgba(255, 255, 255, 0.95)'};
-    --bg-input: {'rgba(30, 41, 59, 0.8)' if is_dark else '#e8e8e5'};
-    --bg-metric: {'rgba(30, 41, 59, 0.6)' if is_dark else '#f5f5f4'};
-    --text-primary: {'#f1f5f9' if is_dark else '#292524'};
-    --text-secondary: {'#a8a29e' if is_dark else '#57534e'};
-    --text-muted: {'#64748b' if is_dark else '#a8a29e'};
-    --border-color: {'rgba(59, 130, 246, 0.15)' if is_dark else '#d6d3d1'};
-    --border-hover: {'rgba(59, 130, 246, 0.3)' if is_dark else '#78716c'};
-    --shadow-card: {'0 4px 20px rgba(0, 0, 0, 0.3)' if is_dark else '0 2px 12px rgba(0, 0, 0, 0.06)'};
-    --gradient-bg: {'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)' if is_dark else 'linear-gradient(135deg, #f5f5f4 0%, #ffffff 50%, #f5f5f4 100%)'};
-    --sidebar-bg: {'rgba(15, 23, 42, 0.92)' if is_dark else 'rgba(255, 255, 255, 0.95)'};
-    --tab-bg: {'rgba(30, 41, 59, 0.6)' if is_dark else '#f0efed'};
-    --tab-active-bg: {'rgba(59, 130, 246, 0.15)' if is_dark else 'rgba(59, 130, 246, 0.12)'};
-    --tab-color: {'#a8a29e' if is_dark else '#57534e'};
-    --tab-active-color: {'#78716c' if is_dark else '#78716c'};
-    --chat-msg-bg: {'rgba(30, 41, 59, 0.8)' if is_dark else '#ffffff'};
-    --expander-bg: {'rgba(30, 41, 59, 0.5)' if is_dark else '#f5f5f4'};
-    --slider-bg: {'rgba(59, 130, 246, 0.1)' if is_dark else '#d6d3d1'};
-    --dataframe-bg: {'rgba(30, 41, 59, 0.6)' if is_dark else '#ffffff'};
-    --dataframe-color: {'#f1f5f9' if is_dark else '#292524'};
-    --footer-border: {'rgba(59, 130, 246, 0.1)' if is_dark else '#d6d3d1'};
-    --mark-bg: {'rgba(59, 130, 246, 0.3)' if is_dark else 'rgba(59, 130, 246, 0.15)'};
-    --mark-color: {'#60a5fa' if is_dark else '#2563eb'};
+    /* 功能色 */
+    --accent-amber: #f59e0b;
+    --accent-emerald: #10b981;
+    --accent-rose: #f43f5e;
+    --accent-cyan: #06b6d4;
+
+    /* 当前主题色 */
+    --bg-primary: {'#0c0a09' if is_dark else '#fafaf9'};
+    --bg-secondary: {'#1c1917' if is_dark else '#f5f5f4'};
+    --bg-card: {'#1c1917' if is_dark else '#ffffff'};
+    --bg-card-hover: {'#292524' if is_dark else '#f5f5f4'};
+    --bg-glass: {'rgba(28, 25, 23, 0.88)' if is_dark else 'rgba(255, 255, 255, 0.88)'};
+    --bg-input: {'rgba(41, 37, 36, 0.8)' if is_dark else '#f5f5f4'};
+    --bg-metric: {'rgba(28, 25, 23, 0.6)' if is_dark else '#fafaf9'};
+    --bg-tab: {'rgba(41, 37, 36, 0.6)' if is_dark else '#f5f5f4'};
+    --bg-tab-active: {'rgba(99, 102, 241, 0.12)' if is_dark else 'rgba(99, 102, 241, 0.08)'};
+
+    /* 文字色 — 暖调灰，保证可读性 */
+    --text-primary: {'#fafaf9' if is_dark else '#1c1917'};
+    --text-secondary: {'#a8a29e' if is_dark else '#78716c'};
+    --text-muted: {'#78716c' if is_dark else '#a8a29e'};
+    --text-on-primary: #ffffff;
+
+    /* 边框 & 阴影 */
+    --border-color: {'rgba(255, 255, 255, 0.08)' if is_dark else 'rgba(28, 25, 23, 0.08)'};
+    --border-hover: {'rgba(255, 255, 255, 0.15)' if is_dark else 'rgba(28, 25, 23, 0.16)'};
+    --border-glow: {'rgba(99, 102, 241, 0.4)' if is_dark else 'rgba(99, 102, 241, 0.25)'};
+    --shadow-sm: {'0 1px 2px rgba(0,0,0,0.3)' if is_dark else '0 1px 2px rgba(0,0,0,0.04)'};
+    --shadow-md: {'0 4px 16px rgba(0,0,0,0.3)' if is_dark else '0 4px 16px rgba(0,0,0,0.06)'};
+    --shadow-lg: {'0 8px 32px rgba(0,0,0,0.4)' if is_dark else '0 8px 32px rgba(0,0,0,0.08)'};
+
+    /* 渐变 */
+    --gradient-bg: {'linear-gradient(160deg, #0c0a09 0%, #1c1917 50%, #0c0a09 100%)' if is_dark else 'linear-gradient(160deg, #fafaf9 0%, #ffffff 50%, #fafaf9 100%)'};
+    --gradient-primary: linear-gradient(135deg, #6366f1, #8b5cf6);
+    --gradient-accent: linear-gradient(135deg, #f59e0b, #f97316);
+
+    /* 组件色 */
+    --chat-msg-bg: {'rgba(28, 25, 23, 0.8)' if is_dark else '#ffffff'};
+    --expander-bg: {'rgba(41, 37, 36, 0.5)' if is_dark else '#fafaf9'};
+    --dataframe-bg: {'rgba(28, 25, 23, 0.6)' if is_dark else '#ffffff'};
+    --mark-bg: {'rgba(99, 102, 241, 0.25)' if is_dark else 'rgba(99, 102, 241, 0.12)'};
+    --mark-color: {'#818cf8' if is_dark else '#4f46e5'};
+    --scrollbar-bg: {'rgba(255,255,255,0.06)' if is_dark else 'rgba(0,0,0,0.06)'};
+    --scrollbar-thumb: {'rgba(255,255,255,0.12)' if is_dark else 'rgba(0,0,0,0.12)'};
 }}
 
-/* ===== 全局样式 ===== */
+/* ===== 全局基础样式 ===== */
 .stApp {{
     background: var(--gradient-bg) !important;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11' !important;
 }}
+::-webkit-scrollbar {{ width: 6px; height: 6px; }}
+::-webkit-scrollbar-track {{ background: var(--scrollbar-bg); }}
+::-webkit-scrollbar-thumb {{ background: var(--scrollbar-thumb); border-radius: 3px; }}
+::-webkit-scrollbar-thumb:hover {{ background: var(--text-muted); }}
 
-/* Streamlit 默认顶部工具栏（左上方"＞"按钮区域） */
 header[data-testid="stHeader"] {{
     background: var(--bg-glass) !important;
-    backdrop-filter: blur(12px) !important;
+    backdrop-filter: blur(16px) !important;
     border-bottom: 1px solid var(--border-color) !important;
 }}
-
-/* 主内容区域背景 */
 .main .block-container {{
     background: transparent !important;
+    padding-top: 1.5rem !important;
 }}
 
-/* Chat input 容器 */
+/* ===== 侧边栏 ===== */
+section[data-testid="stSidebar"] {{
+    background: var(--bg-glass) !important;
+    backdrop-filter: blur(20px) !important;
+    border-right: 1px solid var(--border-color) !important;
+}}
+section[data-testid="stSidebar"] .stButton button {{
+    background: var(--gradient-primary) !important;
+    border: none !important;
+    color: white !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: all 0.3s ease;
+    box-shadow: var(--shadow-sm) !important;
+}}
+section[data-testid="stSidebar"] .stButton button:hover {{
+    transform: translateY(-1px) !important;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4) !important;
+}}
+
+/* ===== Tab 标签页 ===== */
+.stTabs [data-baseweb="tab-list"] {{
+    gap: 6px;
+    background: var(--bg-tab);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+}}
+.stTabs [data-baseweb="tab"] {{
+    background: transparent !important;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: 8px 18px !important;
+    color: var(--text-secondary) !important;
+    font-size: 0.9rem !important;
+    font-weight: 500 !important;
+    transition: all 0.25s ease !important;
+}}
+.stTabs [aria-selected="true"] {{
+    background: var(--bg-tab-active) !important;
+    color: var(--primary) !important;
+    font-weight: 600 !important;
+    box-shadow: var(--shadow-sm) !important;
+}}
+.stTabs [data-baseweb="tab"]:hover {{
+    color: var(--text-primary) !important;
+    background: rgba(99, 102, 241, 0.05) !important;
+}}
+
+/* ===== 聊天区域 ===== */
 [data-testid="stChatInput"] {{
     background: var(--bg-glass) !important;
     border: 1px solid var(--border-color) !important;
     border-radius: 14px !important;
     padding: 4px 6px !important;
-    backdrop-filter: blur(12px) !important;
-    transition: border-color 0.3s ease !important;
+    backdrop-filter: blur(16px) !important;
+    transition: all 0.3s ease !important;
+    box-shadow: var(--shadow-sm) !important;
 }}
 [data-testid="stChatInput"]:focus-within {{
-    border-color: var(--accent-blue) !important;
-    box-shadow: 0 0 15px var(--border-glow) !important;
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px var(--primary-subtle) !important;
 }}
-
-/* Chat input 内部文本区域 */
 [data-testid="stChatInput"] textarea,
 [data-testid="stChatInput"] [contenteditable="true"] {{
     color: var(--text-primary) !important;
     background: transparent !important;
-    caret-color: var(--accent-blue) !important;
+    caret-color: var(--primary) !important;
 }}
-
-/* Chat input 占位符 */
 [data-testid="stChatInput"] textarea::placeholder,
 [data-testid="stChatInput"] [contenteditable="true"]:empty::before {{
     color: var(--text-muted) !important;
 }}
-
-/* Chat input 发送按钮 */
 [data-testid="stChatInput"] button {{
-    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple)) !important;
+    background: var(--gradient-primary) !important;
     border-radius: 10px !important;
     color: white !important;
     border: none !important;
@@ -174,123 +236,86 @@ header[data-testid="stHeader"] {{
 }}
 [data-testid="stChatInput"] button:hover {{
     transform: scale(1.05) !important;
-    box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4) !important;
+    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4) !important;
 }}
 
-/* 侧边栏 */
-section[data-testid="stSidebar"] {{
-    background: var(--sidebar-bg) !important;
-    backdrop-filter: blur(20px) !important;
-    border-right: 1px solid var(--border-color) !important;
-}}
-
-/* Tab 标签 */
-.stTabs [data-baseweb="tab-list"] {{
-    gap: 8px;
-}}
-.stTabs [data-baseweb="tab"] {{
-    background: var(--tab-bg) !important;
-    border-radius: 10px 10px 0 0 !important;
-    border: 1px solid var(--border-color) !important;
-    padding: 10px 20px !important;
-    color: var(--tab-color) !important;
-    transition: all 0.3s ease !important;
-}}
-.stTabs [aria-selected="true"] {{
-    background: var(--tab-active-bg) !important;
-    border-bottom: 2px solid var(--accent-blue) !important;
-    color: var(--tab-active-color) !important;
-    box-shadow: 0 2px 10px rgba(59, 130, 246, 0.2) !important;
-}}
-
-/* 聊天消息 */
 .stChatMessage {{
     background: var(--chat-msg-bg) !important;
     border-radius: 12px !important;
     border: 1px solid var(--border-color) !important;
-    padding: 12px 16px !important;
-    margin: 6px 0 !important;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+    padding: 14px 18px !important;
+    margin: 8px 0 !important;
+    box-shadow: var(--shadow-sm) !important;
+    transition: all 0.2s ease !important;
 }}
-
-/* 聊天消息文字颜色 */
+.stChatMessage:hover {{ border-color: var(--border-hover) !important; }}
 .stChatMessage [data-testid="stMarkdownContainer"] p {{
     color: var(--text-primary) !important;
+    line-height: 1.7 !important;
 }}
 
-/* Metric 卡片 */
-[data-testid="stMetricValue"] {{
-    color: var(--accent-blue) !important;
-    font-size: 1.8rem !important;
-    font-weight: 700 !important;
-}}
-[data-testid="stMetricDelta"] {{
-    color: var(--accent-green) !important;
-}}
+/* ===== Metric 卡片 ===== */
 [data-testid="stMetricContainer"] {{
     background: var(--bg-metric) !important;
     border: 1px solid var(--border-color) !important;
     border-radius: 12px !important;
     padding: 16px !important;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+    box-shadow: var(--shadow-sm) !important;
+    transition: all 0.2s ease !important;
 }}
-
-/* 标签页文字颜色 */
-[data-testid="stMetricLabel"] p {{
-    color: var(--text-secondary) !important;
-}}
-
-/* Expander */
-.streamlit-expanderHeader {{
-    background: var(--expander-bg) !important;
-    border-radius: 8px !important;
-    border: 1px solid var(--border-color) !important;
-    transition: all 0.3s ease !important;
-    color: var(--text-primary) !important;
-}}
-.streamlit-expanderHeader:hover {{
+[data-testid="stMetricContainer"]:hover {{
     border-color: var(--border-hover) !important;
-    box-shadow: 0 0 15px rgba(59, 130, 246, 0.1) !important;
+    box-shadow: var(--shadow-md) !important;
 }}
-.streamlit-expanderContent {{
-    color: var(--text-primary) !important;
+[data-testid="stMetricValue"] {{
+    color: var(--primary) !important;
+    font-size: 1.8rem !important;
+    font-weight: 700 !important;
 }}
+[data-testid="stMetricDelta"] {{ color: var(--accent-emerald) !important; }}
+[data-testid="stMetricLabel"] p {{ color: var(--text-secondary) !important; }}
 
-/* 滑块 */
-.stSlider [data-baseweb="slider"] {{
-    background: var(--slider-bg) !important;
-}}
-
-/* 按钮 */
+/* ===== 按钮 ===== */
 .stButton > button {{
-    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple)) !important;
+    background: var(--gradient-primary) !important;
     border: none !important;
     color: white !important;
     border-radius: 10px !important;
     font-weight: 600 !important;
     transition: all 0.3s ease !important;
-    box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3) !important;
+    box-shadow: var(--shadow-sm) !important;
 }}
 .stButton > button:hover {{
     transform: translateY(-2px) !important;
-    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5) !important;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4) !important;
+}}
+.stButton > button[kind="secondary"] {{
+    background: transparent !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-secondary) !important;
+    box-shadow: none !important;
+}}
+.stButton > button[kind="secondary"]:hover {{
+    border-color: var(--primary) !important;
+    color: var(--primary) !important;
+    background: var(--primary-subtle) !important;
 }}
 
-/* 输入框 */
+/* ===== 输入框 ===== */
 .stTextInput > div > div > input,
 .stTextArea > div > div > textarea {{
     background: var(--bg-input) !important;
     border: 1px solid var(--border-color) !important;
     border-radius: 10px !important;
     color: var(--text-primary) !important;
+    transition: all 0.2s ease !important;
 }}
 .stTextInput > div > div > input:focus,
 .stTextArea > div > div > textarea:focus {{
-    border-color: var(--accent-blue) !important;
-    box-shadow: 0 0 10px rgba(59, 130, 246, 0.2) !important;
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px var(--primary-subtle) !important;
 }}
 
-/* Selectbox */
 .stSelectbox > div > div {{
     background: var(--bg-input) !important;
     border: 1px solid var(--border-color) !important;
@@ -298,87 +323,209 @@ section[data-testid="stSidebar"] {{
     color: var(--text-primary) !important;
 }}
 
-/* Checkbox */
-.stCheckbox {{
+/* ===== Expander ===== */
+.streamlit-expanderHeader {{
+    background: var(--expander-bg) !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border-color) !important;
+    transition: all 0.3s ease !important;
     color: var(--text-primary) !important;
+    font-weight: 500 !important;
+}}
+.streamlit-expanderHeader:hover {{
+    border-color: var(--border-hover) !important;
+    box-shadow: var(--shadow-sm) !important;
+}}
+.streamlit-expanderContent {{
+    color: var(--text-primary) !important;
+    border-left: 2px solid var(--primary-subtle) !important;
+    padding-left: 12px !important;
+    margin-left: 4px !important;
 }}
 
-/* 主标题 */
+/* ===== 通用文字 ===== */
+.stMarkdown, .stText, p, li, h1, h2, h3, h4, h5, h6 {{ color: var(--text-primary) !important; }}
+.stCaption, .caption {{ color: var(--text-secondary) !important; }}
+.stAlert {{ color: var(--text-primary) !important; }}
+.stCheckbox {{ color: var(--text-primary) !important; }}
+
+/* ===== 标题系统 ===== */
 .main-header {{
     font-size: 2.5rem;
     font-weight: 800;
-    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple), var(--accent-cyan));
+    background: var(--gradient-primary);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     text-align: center;
-    margin-bottom: 0.5rem;
-    letter-spacing: -0.02em;
+    margin-bottom: 0.3rem;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
 }}
-
 .sub-header {{
     text-align: center;
     color: var(--text-secondary);
     font-size: 1rem;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.2rem;
+    font-weight: 400;
 }}
 
-/* 记忆卡片 */
+/* ===== 欢迎/引导卡片 ===== */
+.welcome-card {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 20px;
+    padding: 36px 28px;
+    margin: 20px 0;
+    text-align: center;
+    box-shadow: var(--shadow-md);
+    position: relative;
+    overflow: hidden;
+}}
+.welcome-card::before {{
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: var(--gradient-primary);
+}}
+.welcome-card .welcome-icon {{ font-size: 3.5rem; margin-bottom: 14px; }}
+.welcome-card h2 {{
+    font-size: 1.6rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+    background: var(--gradient-primary);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}}
+.welcome-card p {{
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    max-width: 520px;
+    margin: 0 auto 18px auto;
+    line-height: 1.7;
+}}
+
+.feature-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+    margin: 18px 0;
+}}
+.feature-card {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 22px 16px;
+    text-align: center;
+    transition: all 0.3s ease;
+    cursor: default;
+    position: relative;
+    overflow: hidden;
+}}
+.feature-card::after {{
+    content: '';
+    position: absolute;
+    bottom: 0; left: 20%; right: 20%;
+    height: 3px;
+    background: var(--gradient-primary);
+    border-radius: 3px 3px 0 0;
+    transform: scaleX(0);
+    transition: transform 0.3s ease;
+}}
+.feature-card:hover::after {{ transform: scaleX(1); }}
+.feature-card:hover {{
+    border-color: var(--border-hover);
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-md);
+}}
+.feature-card .fc-icon {{ font-size: 2.2rem; margin-bottom: 10px; }}
+.feature-card .fc-title {{ font-weight: 600; font-size: 0.9rem; color: var(--text-primary); }}
+.feature-card .fc-desc {{ font-size: 0.75rem; color: var(--text-secondary); line-height: 1.5; }}
+
+/* ===== 记忆卡片 ===== */
 .memory-card {{
     background: var(--bg-card);
     border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 14px 18px;
+    border-radius: 14px;
+    padding: 16px 20px;
     margin: 8px 0;
     transition: all 0.3s ease;
     position: relative;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    box-shadow: var(--shadow-sm);
 }}
 .memory-card::before {{
     content: '';
     position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
+    left: 0; top: 0; bottom: 0;
     width: 4px;
     border-radius: 4px 0 0 4px;
 }}
 .memory-card.episodic::before {{ background: var(--accent-cyan); }}
-.memory-card.semantic::before {{ background: var(--accent-gold); }}
+.memory-card.semantic::before {{ background: var(--accent-amber); }}
 .memory-card:hover {{
     border-color: var(--border-hover);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-md);
     transform: translateY(-2px);
 }}
 
-/* 参数提示 */
+/* ===== 空状态 ===== */
+.empty-state {{ text-align: center; padding: 60px 20px; color: var(--text-secondary); }}
+.empty-state .empty-icon {{ font-size: 4rem; margin-bottom: 16px; opacity: 0.4; }}
+.empty-state .empty-title {{ font-size: 1.2rem; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }}
+.empty-state .empty-desc {{ font-size: 0.9rem; max-width: 400px; margin: 0 auto; line-height: 1.7; }}
+
+/* ===== 状态徽章 ===== */
+.status-badge {{ display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }}
+.status-badge.green {{ background: rgba(16, 185, 129, 0.12); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.25); }}
+.status-badge.yellow {{ background: rgba(245, 158, 11, 0.12); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.25); }}
+.status-badge.red {{ background: rgba(244, 63, 94, 0.12); color: #f43f5e; border: 1px solid rgba(244, 63, 94, 0.25); }}
+.status-badge.blue {{ background: rgba(99, 102, 241, 0.12); color: #6366f1; border: 1px solid rgba(99, 102, 241, 0.25); }}
+
+/* ===== 状态仪表盘 ===== */
+.status-dashboard {{ background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 14px 16px; margin: 8px 0; }}
+.status-dashboard .sd-row {{ display: flex; justify-content: space-between; align-items: center; padding: 5px 0; font-size: 0.8rem; border-bottom: 1px solid var(--border-color); }}
+.status-dashboard .sd-row:last-child {{ border-bottom: none; }}
+.status-dashboard .sd-label {{ color: var(--text-secondary); }}
+.status-dashboard .sd-value {{ color: var(--text-primary); font-weight: 500; }}
+
+/* ===== 进度条 ===== */
+.progress-bar-bg {{ background: var(--bg-tab); border-radius: 10px; height: 8px; overflow: hidden; margin: 4px 0; }}
+.progress-bar-fill {{ height: 100%; border-radius: 10px; background: var(--gradient-primary); transition: width 0.8s ease; }}
+
+/* ===== 标签云 ===== */
+.tag-chip {{ display: inline-block; padding: 4px 14px; margin: 3px 4px; border-radius: 16px; border: 1px solid var(--border-color); font-size: 0.78rem; color: var(--primary); cursor: default; transition: all 0.2s ease; }}
+.tag-chip:hover {{ background: var(--primary-subtle); border-color: var(--primary); transform: scale(1.05); }}
+
+/* ===== 统计概览卡片 ===== */
+.stat-overview {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }}
+.stat-item-card {{ background: var(--bg-metric); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; text-align: center; transition: all 0.2s ease; }}
+.stat-item-card .sic-value {{ font-size: 1.6rem; font-weight: 700; color: var(--primary); }}
+.stat-item-card .sic-label {{ font-size: 0.7rem; color: var(--text-secondary); margin-top: 2px; }}
+
+/* ===== 装饰分割线 ===== */
+.divider-decorated {{ display: flex; align-items: center; gap: 12px; margin: 18px 0 10px 0; color: var(--text-muted); font-size: 0.78rem; font-weight: 500; }}
+.divider-decorated::before,
+.divider-decorated::after {{ content: ''; flex: 1; height: 1px; background: var(--border-color); }}
+
+/* ===== 参数提示 ===== */
 .param-hint {{
-    background: rgba(59, 130, 246, 0.08);
-    border-left: 3px solid var(--accent-blue);
-    padding: 6px 10px;
-    margin: 2px 0 8px 0;
+    background: var(--primary-subtle);
+    border-left: 3px solid var(--primary);
+    padding: 8px 12px;
+    margin: 2px 0 10px 0;
     font-size: 0.82rem;
     color: var(--text-secondary);
-    border-radius: 0 6px 6px 0;
-    line-height: 1.4;
+    border-radius: 0 8px 8px 0;
+    line-height: 1.5;
 }}
 
-/* 记忆引用标签 */
-.memory-ref-tag {{
-    display: inline-block;
-    background: rgba(59, 130, 246, 0.15);
-    border: 1px solid rgba(59, 130, 246, 0.3);
-    border-radius: 6px;
-    padding: 2px 8px;
-    margin: 2px 4px;
-    font-size: 0.75rem;
-    color: var(--accent-blue);
-    font-family: monospace;
-}}
+/* ===== 记忆引用标签 ===== */
+.memory-ref-tag {{ display: inline-block; background: var(--primary-subtle); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: 6px; padding: 2px 8px; margin: 2px 4px; font-size: 0.72rem; color: var(--primary); font-family: 'SF Mono', 'Fira Code', monospace; }}
 
-/* 加载动画 */
+/* ===== 加载动画 ===== */
 .loading-banner {{
-    background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple), var(--accent-cyan), var(--accent-blue));
+    background: var(--gradient-primary);
     background-size: 300% 100%;
     animation: shimmer 2s infinite;
     color: white;
@@ -388,298 +535,28 @@ section[data-testid="stSidebar"] {{
     font-weight: 700;
     font-size: 1.1rem;
     margin: 12px 0;
-    box-shadow: 0 4px 20px rgba(59, 130, 246, 0.3);
+    box-shadow: 0 4px 20px rgba(99, 102, 241, 0.3);
 }}
 @keyframes shimmer {{
     0% {{ background-position: 300% 0; }}
     100% {{ background-position: -300% 0; }}
 }}
 
-/* 关键词高亮 */
-mark {{
-    background: var(--mark-bg);
-    color: var(--mark-color);
-    padding: 1px 4px;
-    border-radius: 3px;
-    font-weight: 600;
-}}
-
-/* 页脚 */
-.footer {{
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 0.82rem;
-    padding: 20px 0;
-    border-top: 1px solid var(--footer-border);
-    margin-top: 20px;
-}}
-
-/* 深色表格 */
-.dataframe {{
-    background: var(--dataframe-bg) !important;
-    color: var(--dataframe-color) !important;
-}}
-
-/* 通用文字颜色 */
-.stMarkdown, .stText, p, li, h1, h2, h3, h4, h5, h6 {{
-    color: var(--text-primary) !important;
-}}
-
-/* caption 元素 */
-.stCaption, .caption {{
-    color: var(--text-secondary) !important;
-}}
-
-/* 信息/警告/错误框 */
-.stAlert {{
-    color: var(--text-primary) !important;
-}}
-
-/* ===== 欢迎/引导卡片 ===== */
-.welcome-card {{
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
-    padding: 28px 24px;
-    margin: 16px 0;
-    text-align: center;
-    box-shadow: var(--shadow-card);
-}}
-.welcome-card .welcome-icon {{
-    font-size: 3rem;
-    margin-bottom: 12px;
-}}
-.welcome-card h2 {{
-    font-size: 1.5rem;
-    font-weight: 700;
-    margin-bottom: 8px;
-    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}}
-.welcome-card p {{
-    color: var(--text-secondary);
-    font-size: 0.95rem;
-    max-width: 500px;
-    margin: 0 auto 16px auto;
-    line-height: 1.6;
-}}
-
-/* 功能引导卡片网格 */
-.feature-grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 12px;
-    margin: 16px 0;
-}}
-.feature-card {{
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 18px 16px;
-    text-align: center;
-    transition: all 0.3s ease;
-    cursor: default;
-}}
-.feature-card:hover {{
-    border-color: var(--border-hover);
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-card);
-}}
-.feature-card .fc-icon {{
-    font-size: 2rem;
-    margin-bottom: 8px;
-}}
-.feature-card .fc-title {{
-    font-weight: 600;
-    font-size: 0.9rem;
-    margin-bottom: 4px;
-    color: var(--text-primary);
-}}
-.feature-card .fc-desc {{
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    line-height: 1.4;
-}}
-
-/* ===== 骨架屏动画 ===== */
 @keyframes skeleton-loading {{
     0% {{ background-position: 200% 0; }}
     100% {{ background-position: -200% 0; }}
 }}
-.skeleton {{
-    background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%);
-    background-size: 200% 100%;
-    animation: skeleton-loading 1.5s ease-in-out infinite;
-    border-radius: 8px;
-    height: 20px;
-    margin: 8px 0;
-}}
-.skeleton-card {{
-    background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%);
-    background-size: 200% 100%;
-    animation: skeleton-loading 1.5s ease-in-out infinite;
-    border-radius: 12px;
-    height: 80px;
-    margin: 8px 0;
-    border: 1px solid var(--border-color);
-}}
+.skeleton {{ background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%); background-size: 200% 100%; animation: skeleton-loading 1.5s ease-in-out infinite; border-radius: 8px; height: 20px; margin: 8px 0; }}
+.skeleton-card {{ background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%); background-size: 200% 100%; animation: skeleton-loading 1.5s ease-in-out infinite; border-radius: 12px; height: 80px; margin: 8px 0; border: 1px solid var(--border-color); }}
 
-/* ===== 状态徽章 ===== */
-.status-badge {{
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 12px;
-    border-radius: 20px;
-    font-size: 0.75rem;
-    font-weight: 600;
-}}
-.status-badge.green {{ background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }}
-.status-badge.yellow {{ background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }}
-.status-badge.red {{ background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }}
-.status-badge.blue {{ background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); }}
+/* ===== 关键词高亮 ===== */
+mark {{ background: var(--mark-bg); color: var(--mark-color); padding: 1px 5px; border-radius: 4px; font-weight: 600; }}
 
-/* ===== 空状态 ===== */
-.empty-state {{
-    text-align: center;
-    padding: 60px 20px;
-    color: var(--text-secondary);
-}}
-.empty-state .empty-icon {{
-    font-size: 4rem;
-    margin-bottom: 16px;
-    opacity: 0.5;
-}}
-.empty-state .empty-title {{
-    font-size: 1.2rem;
-    font-weight: 600;
-    margin-bottom: 8px;
-    color: var(--text-primary);
-}}
-.empty-state .empty-desc {{
-    font-size: 0.9rem;
-    max-width: 400px;
-    margin: 0 auto;
-    line-height: 1.6;
-}}
+/* ===== 数据表格 ===== */
+.dataframe {{ background: var(--dataframe-bg) !important; color: var(--text-primary) !important; }}
 
-/* ===== 系统状态仪表盘 ===== */
-.status-dashboard {{
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 14px 16px;
-    margin: 8px 0;
-}}
-.status-dashboard .sd-row {{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 4px 0;
-    font-size: 0.8rem;
-}}
-.status-dashboard .sd-label {{
-    color: var(--text-secondary);
-}}
-.status-dashboard .sd-value {{
-    color: var(--text-primary);
-    font-weight: 500;
-}}
-
-/* ===== 进度条 ===== */
-.progress-bar-bg {{
-    background: var(--tab-bg);
-    border-radius: 10px;
-    height: 8px;
-    overflow: hidden;
-    margin: 4px 0;
-}}
-.progress-bar-fill {{
-    height: 100%;
-    border-radius: 10px;
-    background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
-    transition: width 0.8s ease;
-}}
-
-/* ===== 标签云增强 ===== */
-.tag-chip {{
-    display: inline-block;
-    padding: 4px 12px;
-    margin: 3px 4px;
-    border-radius: 16px;
-    border: 1px solid var(--border-color);
-    font-size: 0.78rem;
-    color: var(--accent-blue);
-    cursor: pointer;
-    transition: all 0.2s ease;
-}}
-.tag-chip:hover {{
-    background: rgba(59, 130, 246, 0.15);
-    border-color: var(--accent-blue);
-    transform: scale(1.05);
-}}
-.tag-chip.active {{
-    background: rgba(59, 130, 246, 0.2);
-    border-color: var(--accent-blue);
-}}
-
-/* ===== 统计概览卡片 ===== */
-.stat-overview {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 8px;
-    margin: 12px 0;
-}}
-.stat-item-card {{
-    background: var(--bg-metric);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 12px;
-    text-align: center;
-}}
-.stat-item-card .sic-value {{
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--accent-blue);
-}}
-.stat-item-card .sic-label {{
-    font-size: 0.7rem;
-    color: var(--text-secondary);
-    margin-top: 2px;
-}}
-
-/* ===== 分割线装饰 ===== */
-.divider-decorated {{
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin: 20px 0 12px 0;
-    color: var(--text-muted);
-    font-size: 0.8rem;
-}}
-.divider-decorated::before,
-.divider-decorated::after {{
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--border-color);
-}}
-
-/* ===== 工具提示美化 ===== */
-.tooltip-icon {{
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--tab-bg);
-    color: var(--text-muted);
-    font-size: 0.65rem;
-    cursor: help;
-    margin-left: 4px;
-}}
+/* ===== 页脚 ===== */
+.footer {{ text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 24px 0; border-top: 1px solid var(--border-color); margin-top: 24px; }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -1051,7 +928,7 @@ def render_neural_graph(graph, store, activations: dict = None, filter_nodes: li
     activations_json = json.dumps(activations, ensure_ascii=False)
 
     # 读取HTML模板并注入数据
-    html_path = PROJECT_ROOT / "demo" / "neural_graph.html"
+    html_path = PROJECT_ROOT / "frontend" / "neural_graph.html"
     if html_path.exists():
         with open(html_path, "r", encoding="utf-8") as f:
             html_template = f.read()
@@ -1062,7 +939,7 @@ def render_neural_graph(graph, store, activations: dict = None, filter_nodes: li
 
         st.components.v1.html(html_content, height=650, scrolling=False)
     else:
-        st.warning("neural_graph.html 模板未找到，使用简化视图")
+        st.warning("neural_graph.html 模板未找到")
 
 
 # ============================================================
@@ -1407,7 +1284,7 @@ with tab_chat:
 
         if st.session_state.initialized and st.session_state.agent:
             with st.chat_message("assistant"):
-                with st.spinner("🤔 思考中（含记忆检索+LLM生成）..."):
+                with st.spinner("🤔 思考中（含记忆检索+工具调用+LLM生成）..."):
                     try:
                         result = st.session_state.agent.turn_sync(prompt, conversation_id=st.session_state.active_conversation or "")
                         response = result.response
@@ -1417,8 +1294,29 @@ with tab_chat:
                         else:
                             st.markdown(response)
 
-                        # 显示检索到的记忆
+                        # 显示工具调用（如果有）
                         referenced_ids = []
+                        if result.tool_calls:
+                            with st.expander(f"🔧 工具调用 ({len(result.tool_calls)} 次)"):
+                                for tc in result.tool_calls:
+                                    st.markdown(f"""
+                                    <div class="memory-card" style="margin:4px 0;padding:10px 14px;">
+                                        <div style="display:flex;gap:8px;align-items:center;">
+                                            <span class="status-badge blue">🔧 {tc['action']}</span>
+                                            <code style="font-size:0.8rem;color:var(--text-secondary);">{tc['input'][:60]}</code>
+                                        </div>
+                                        <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:4px;">
+                                            📊 {tc['result'][:100]}
+                                        </div>
+                                    </div>
+                                    """, unsafe_allow_html=True)
+
+                        # 显示推理过程
+                        if result.reasoning_trace:
+                            with st.expander("💭 推理过程"):
+                                st.text(result.reasoning_trace[:1000])
+
+                        # 显示检索到的记忆
                         if result.retrieved_memories:
                             with st.expander(f"📚 检索到 {len(result.retrieved_memories)} 条相关记忆"):
                                 for mem in result.retrieved_memories:
@@ -1438,6 +1336,7 @@ with tab_chat:
                             f"⏱️ {result.latency_ms:.0f}ms | "
                             f"🪙 {result.tokens_used} tokens | "
                             f"📝 写入 {len(result.written_memory_ids)} 条记忆"
+                            f"{' | 🔧 ' + str(len(result.tool_calls)) + ' 次工具调用' if result.tool_calls else ''}"
                         )
 
                     except Exception as e:

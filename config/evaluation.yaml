@@ -6,7 +6,7 @@
 datasets_dir: "data/benchmarks"
 
 # 评测结果输出目录
-output_dir: "outputs/evaluations"
+output_dir: "output/evaluations"
 
 # 基准数据集
 datasets:

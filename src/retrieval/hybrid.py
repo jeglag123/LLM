@@ -62,7 +62,7 @@ class HybridRetriever:
     五信号混合检索器
 
     用法:
-        retriever = HybridRetriever("configs/memory.yaml")
+        retriever = HybridRetriever("config/memory.yaml")
         results = retriever.retrieve(query="我之前说过什么考研目标？")
         for r in results:
             print(f"[{r.final_score:.3f}] {r.content[:50]}")
@@ -76,7 +76,7 @@ class HybridRetriever:
         from pathlib import Path
         if not config_path:
             project_root = Path(__file__).parent.parent.parent  # src/retrieval/ → 项目根
-            config_path = str(project_root / "configs" / "memory.yaml")
+            config_path = str(project_root / "config" / "memory.yaml")
         elif not Path(config_path).is_absolute():
             project_root = Path(__file__).parent.parent.parent
             config_path = str(project_root / config_path)

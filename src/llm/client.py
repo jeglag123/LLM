@@ -58,7 +58,7 @@ class LLMClient:
     多供应商 LLM 客户端 — 统一调用入口
 
     用法:
-        client = LLMClient("configs/llm.yaml")
+        client = LLMClient("config/llm.yaml")
         resp = await client.chat([{"role": "user", "content": "你好"}])
         print(resp.text)
     """
@@ -68,7 +68,7 @@ class LLMClient:
         from pathlib import Path
         if not config_path:
             project_root = Path(__file__).parent.parent.parent  # src/llm/ → 项目根
-            config_path = str(project_root / "configs" / "llm.yaml")
+            config_path = str(project_root / "config" / "llm.yaml")
         elif not Path(config_path).is_absolute():
             project_root = Path(__file__).parent.parent.parent
             config_path = str(project_root / config_path)
