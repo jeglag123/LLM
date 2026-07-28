@@ -1,0 +1,71 @@
+# ============================================
+# 评测配置
+# ============================================
+
+# 基准数据集目录（相对项目根目录）
+datasets_dir: "data/benchmarks"
+
+# 评测结果输出目录
+output_dir: "outputs/evaluations"
+
+# 基准数据集
+datasets:
+  builtin:
+    enabled: true
+    description: "内置测试数据（8条样本，用于快速验证）"
+  locomo:
+    enabled: false
+    data_path: "data/benchmarks/locomo_samples.jsonl"
+    note: "需外部数据集，当前不可用"
+  longmemeval_s:
+    enabled: false
+    data_path: "data/benchmarks/longmemeval_s.jsonl"
+    note: "需外部数据集，当前不可用"
+
+# LLM 裁判配置
+judge:
+  model_provider: "huawei"           # 用哪个 LLM 当裁判
+  temperature: 0                     # 必须为 0
+  prompt_template: |
+    你是一个严格的评分员。请根据以下标准判断 Agent 的回答是否正确：
+
+    问题：{question}
+    标准答案：{reference}
+    Agent 回答：{prediction}
+
+    评分规则：
+    - 完全正确：1 分
+    - 部分正确：0.5 分
+    - 错误：0 分
+
+    请只输出 JSON：{"score": 0或0.5或1, "reason": "简短理由"}
+  human_review_ratio: 0.1           # 人工复核比例
+
+# 消融矩阵（当前仅用于文档参考，实际消融在 benchmark.py 中硬编码）
+ablations:
+  - id: "A1_full"
+    name: "全量"
+    disable_signals: []
+  - id: "A2_no_graph"
+    name: "去图激活"
+    disable_signals: ["graph_activation"]
+  - id: "A3_no_recency"
+    name: "去时间衰减"
+    disable_signals: ["recency"]
+  - id: "A4_no_importance"
+    name: "去重要性加权"
+    disable_signals: ["importance"]
+
+# 成本控制
+cost_control:
+  cache_responses: true              # 缓存相同输入的 LLM 响应
+  budget_warning_pct: 80             # 达到预算 80% 时告警
+  budget_hard_limit_usd: 100         # 硬性上限（美元）
+  cheap_scoring_model: true          # 评测打分用最廉价模型
+  response_cache_db: "data/cache.db"
+
+# 输出
+output:
+  format: ["csv", "json"]
+  include_token_stats: true
+  include_cost_analysis: true

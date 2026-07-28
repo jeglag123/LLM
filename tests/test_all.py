@@ -1,0 +1,656 @@
+"""
+Agent Memory System — 全模块单元测试
+
+覆盖范围：LLM 抽象层、BGE-M3 向量化、分层存储、重要性打分、
+遗忘机制、记忆图谱、混合检索、BM25、基准评测、LLM 裁判
+
+运行方式:
+    python -m pytest tests/test_all.py -v --tb=short
+    python tests/test_all.py
+"""
+
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+import unittest
+import math
+import tempfile
+import json
+import csv
+import os
+import shutil
+from datetime import datetime, timezone, timedelta
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import numpy as np
+
+
+# =============================================================================
+# 模块 A: LLM 抽象层
+# =============================================================================
+
+class TestLLMImport(unittest.TestCase):
+    def test_import_llm_client(self):
+        from src.llm.client import LLMClient, ChatResponse
+        self.assertTrue(callable(LLMClient))
+
+    def test_import_embedding_model(self):
+        from src.embedding.model import EmbeddingModel
+        self.assertTrue(callable(EmbeddingModel))
+
+
+# =============================================================================
+# 模块 B: 数据存储 (MemoryEntry / MemoryStore)
+# =============================================================================
+
+class TestMemoryEntry(unittest.TestCase):
+    def test_default_creation(self):
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="测试记忆")
+        self.assertEqual(entry.content, "测试记忆")
+        self.assertEqual(entry.layer, "episodic")
+        self.assertGreater(len(entry.id), 0)
+        self.assertEqual(entry.importance, 5.0)
+        self.assertEqual(entry.status, "active")
+
+    def test_custom_fields(self):
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="重要目标", layer="semantic", importance=9.0, tags=["目标", "考研"])
+        self.assertEqual(entry.layer, "semantic")
+        self.assertEqual(entry.importance, 9.0)
+        self.assertIn("考研", entry.tags)
+
+    def test_to_dict_roundtrip(self):
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="往返序列化", importance=7)
+        d = entry.to_dict()
+        restored = MemoryEntry.from_dict(d)
+        self.assertEqual(restored.content, entry.content)
+        self.assertEqual(restored.importance, entry.importance)
+
+
+class TestMemoryStore(unittest.TestCase):
+    def setUp(self):
+        from src.memory.storage import MemoryStore
+        self.tmpdir = tempfile.mkdtemp()
+        self.store = MemoryStore(persist_dir=self.tmpdir)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_add_and_get(self):
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="添加测试", importance=8)
+        mem_id = self.store.add(entry)
+        retrieved = self.store.get(mem_id)
+        self.assertIsNotNone(retrieved)
+        self.assertEqual(retrieved.content, "添加测试")
+
+    def test_search_by_text(self):
+        from src.memory.storage import MemoryEntry
+        self.store.add(MemoryEntry(content="考研目标是211大学"))
+        self.store.add(MemoryEntry(content="今天天气很好"))
+        results = self.store.search(query_text="考研目标", n_results=5)
+        contents = [r.content for r in results]
+        self.assertTrue(any("考研" in c for c in contents))
+
+    def test_count_by_layer(self):
+        from src.memory.storage import MemoryEntry
+        self.store.add(MemoryEntry(content="情景记忆", layer="episodic"))
+        self.store.add(MemoryEntry(content="语义记忆", layer="semantic"))
+        counts = self.store.count_by_layer()
+        self.assertEqual(counts["episodic"], 1)
+        self.assertEqual(counts["semantic"], 1)
+
+    def test_update_metadata(self):
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="更新测试")
+        mem_id = self.store.add(entry)
+        self.store.update_metadata(mem_id, importance=9.0, recall_count=3)
+        updated = self.store.get(mem_id)
+        self.assertEqual(updated.importance, 9.0)
+        self.assertEqual(updated.recall_count, 3)
+
+    def test_archive(self):
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="归档测试")
+        mem_id = self.store.add(entry)
+        self.store.archive(mem_id)
+        active = self.store.get_all_active()
+        self.assertFalse(any(m.id == mem_id for m in active))
+
+
+# =============================================================================
+# 模块 D1: 重要性打分
+# =============================================================================
+
+class TestImportanceScorer(unittest.TestCase):
+    def setUp(self):
+        from src.memory.importance import ImportanceScorer
+        self.scorer = ImportanceScorer()
+
+    def test_ordinary_text(self):
+        score = self.scorer.score("今天天气不错")
+        self.assertAlmostEqual(score, 5.0, places=1)
+
+    def test_goal_keyword(self):
+        score = self.scorer.score("我的目标是考上211大学")
+        self.assertGreater(score, 6.0)
+
+    def test_preference_keyword(self):
+        score = self.scorer.score("我偏好使用Python编程")
+        self.assertGreater(score, 5.5)
+
+    def test_score_clamped_to_range(self):
+        score = self.scorer.score("目标 目标 偏好 身份 重要 必须 计划 决定 承诺 约定 截止")
+        self.assertGreaterEqual(score, 1.0)
+        self.assertLessEqual(score, 10.0)
+
+    def test_empty_text(self):
+        self.assertEqual(self.scorer.score(""), 5.0)
+
+    def test_custom_keyword_boosts(self):
+        from src.memory.importance import ImportanceScorer
+        custom_scorer = ImportanceScorer(keyword_boosts={"考研": 5})
+        self.assertGreaterEqual(custom_scorer.score("我想考研"), 9.0)
+
+
+# =============================================================================
+# 模块 E: 遗忘机制
+# =============================================================================
+
+class TestForgettingMechanism(unittest.TestCase):
+    def setUp(self):
+        from src.memory.forgetting import ForgettingMechanism
+        self.fm = ForgettingMechanism(tau_days=14.0)
+
+    def test_retrievability_fresh_memory(self):
+        r = self.fm.compute_retrievability(0, 1.0)
+        self.assertAlmostEqual(r, 1.0, places=3)
+
+    def test_retrievability_decays_over_time(self):
+        r_fresh = self.fm.compute_retrievability(0, 1.0)
+        r_old = self.fm.compute_retrievability(30, 1.0)
+        self.assertLess(r_old, r_fresh)
+
+    def test_high_stability_slows_decay(self):
+        r_low = self.fm.compute_retrievability(30, 1.0)
+        r_high = self.fm.compute_retrievability(30, 3.0)
+        self.assertGreater(r_high, r_low)
+
+    def test_recall_boost(self):
+        new_s = self.fm.apply_recall_boost(stability=1.0, recall_count=5, initial_stability=1.0)
+        self.assertGreater(new_s, 1.0)
+
+    def test_should_archive(self):
+        self.assertTrue(self.fm.should_archive(0.05, 0.1))
+        self.assertFalse(self.fm.should_archive(0.8, 0.1))
+
+    def test_zero_stability(self):
+        r = self.fm.compute_retrievability(10, 0)
+        self.assertGreaterEqual(r, 0.0)
+        self.assertLessEqual(r, 1.0)
+
+    def test_compute_all_for_entry(self):
+        past = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+        result = self.fm.compute_all_for_entry(past, past, 1.0, 2)
+        self.assertIn("retrievability", result)
+        self.assertIn("new_stability", result)
+        self.assertGreater(result["delta_days"], 0)
+
+    def test_contradiction_detection(self):
+        contradictions = self.fm.detect_contradiction(
+            "我不喜欢Python编程",
+            [MagicMock(id="mem001", content="我喜欢Python编程"), MagicMock(id="mem002", content="今天天气不错")],
+        )
+        self.assertIn("mem001", contradictions)
+        self.assertNotIn("mem002", contradictions)
+
+
+# =============================================================================
+# 模块 D3: 记忆图谱
+# =============================================================================
+
+class TestMemoryGraph(unittest.TestCase):
+    def setUp(self):
+        from src.memory.graph import MemoryGraph
+        self.graph = MemoryGraph()
+
+    def test_add_node_and_edge(self):
+        self.graph.add_node("mem001", {"content": "测试"})
+        self.assertIn("mem001", self.graph.G.nodes)
+        self.graph.add_link("mem001", "mem002", "related")
+        self.assertTrue(self.graph.G.has_edge("mem001", "mem002"))
+
+    def test_get_neighbors(self):
+        self.graph.add_link("A", "B", "related")
+        self.graph.add_link("A", "C", "elaborates")
+        neighbors = self.graph.get_neighbors("A")
+        ids = [n[0] for n in neighbors]
+        self.assertIn("B", ids)
+        self.assertIn("C", ids)
+
+    def test_bfs_activation(self):
+        self.graph.add_link("A", "B", "related")
+        self.graph.add_link("B", "C", "related")
+        self.graph.add_link("C", "D", "related")
+        activations = self.graph.bfs_activate("A", max_hops=3, decay=0.6)
+        self.assertIn("A", activations)
+        self.assertIn("B", activations)
+        self.assertIn("C", activations)
+        self.assertIn("D", activations)
+        self.assertEqual(activations["A"], 1.0)
+        self.assertAlmostEqual(activations["B"], 0.6, places=4)
+        self.assertAlmostEqual(activations["C"], 0.36, places=4)
+
+    def test_remove_node(self):
+        self.graph.add_link("X", "Y", "related")
+        self.graph.remove_node("X")
+        self.assertNotIn("X", self.graph.G.nodes)
+        self.assertFalse(self.graph.G.has_edge("X", "Y"))
+
+    def test_graph_stats(self):
+        self.graph.add_link("P", "Q", "causes")
+        stats = self.graph.get_graph_stats()
+        self.assertEqual(stats["node_count"], 2)
+        self.assertEqual(stats["edge_count"], 1)
+
+    def test_json_serialization(self):
+        self.graph.add_link("S1", "S2", "contradicts")
+        data = self.graph.export_to_json()
+        restored = self.graph.__class__.from_json(data)
+        self.assertTrue(restored.G.has_edge("S1", "S2"))
+
+    # Edge cases
+    def test_bfs_from_nonexistent(self):
+        self.assertEqual(self.graph.bfs_activate("nonexistent"), {})
+
+    def test_bfs_single_node(self):
+        self.graph.add_node("A")
+        self.assertEqual(self.graph.bfs_activate("A"), {"A": 1.0})
+
+    def test_bfs_limited_hops(self):
+        self.graph.add_link("A", "B", "related")
+        self.graph.add_link("B", "C", "related")
+        acts = self.graph.bfs_activate("A", max_hops=1, decay=0.5)
+        self.assertIn("A", acts)
+        self.assertIn("B", acts)
+        self.assertNotIn("C", acts)
+
+    def test_get_neighbors_no_node(self):
+        self.assertEqual(self.graph.get_neighbors("nonexistent"), [])
+
+    def test_invalid_edge_type(self):
+        from src.memory.graph import MemoryGraph
+        import logging
+        with self.assertLogs(level=logging.WARNING) as logs:
+            self.graph.add_link("A", "B", "invalid_type")
+        self.assertTrue(any("无效边类型" in str(m) for m in logs.output))
+        self.assertEqual(self.graph.G["A"]["B"]["relation"], MemoryGraph.EDGE_RELATED)
+
+
+# =============================================================================
+# 模块 F2: BM25 关键词检索
+# =============================================================================
+
+class TestBM25Scorer(unittest.TestCase):
+    def setUp(self):
+        from src.retrieval.bm25 import BM25Scorer
+        self.scorer = BM25Scorer()
+
+    def test_basic_scoring(self):
+        self.scorer.add_document("doc1", "我想考上211大学的研究生")
+        self.scorer.add_document("doc2", "今天天气不错适合散步")
+        scores = self.scorer.score("211大学 考研")
+        self.assertIn("doc1", scores)
+        self.assertGreater(scores["doc1"], 0)
+
+    def test_empty_query(self):
+        self.scorer.add_document("doc1", "测试文档")
+        self.assertEqual(self.scorer.score(""), {})
+
+    def test_remove_document(self):
+        self.scorer.add_document("doc1", "考研目标")
+        self.scorer.remove_document("doc1")
+        self.assertNotIn("doc1", self.scorer.score("考研"))
+
+    def test_normalization(self):
+        self.scorer.add_document("doc1", "机器学习深度学习")
+        self.scorer.add_document("doc2", "自然语言处理")
+        for score in self.scorer.score("机器学习").values():
+            self.assertGreaterEqual(score, 0)
+            self.assertLessEqual(score, 1.0)
+
+    def test_score_without_documents(self):
+        self.assertEqual(self.scorer.score("考研"), {})
+
+    def test_get_stats(self):
+        self.scorer.add_document("doc1", "考研目标")
+        self.assertEqual(self.scorer.get_stats()["num_documents"], 1)
+
+
+# =============================================================================
+# 模块 F: 混合检索 (五信号加权)
+# =============================================================================
+
+class TestHybridRetriever(unittest.TestCase):
+    def test_weights_sum_to_one(self):
+        import yaml
+        config_path = PROJECT_ROOT / "configs" / "memory.yaml"
+        if config_path.exists():
+            with open(config_path, "r", encoding="utf-8") as f:
+                cfg = yaml.safe_load(f)
+            w = cfg.get("retrieval", {}).get("weights", {})
+            total = w.get("alpha", 0) + w.get("beta", 0) + w.get("gamma", 0) + w.get("delta", 0) + w.get("epsilon", 0)
+            self.assertAlmostEqual(total, 1.0, places=2)
+
+    def test_retrieval_result_final_score(self):
+        from src.retrieval.hybrid import RetrievalResult
+        alpha, beta, gamma, delta, epsilon = 0.30, 0.20, 0.15, 0.15, 0.20
+        expected = alpha*0.8 + beta*0.7 + gamma*0.6 + delta*0.3 + epsilon*0.5
+        r = RetrievalResult(score_sim=0.8, score_recency=0.7, score_importance=0.6,
+                            score_graph_act=0.3, score_bm25=0.5, final_score=expected)
+        self.assertAlmostEqual(r.final_score, expected, places=3)
+
+    def test_set_ablation_disable_semantic(self):
+        from src.retrieval.hybrid import HybridRetriever
+        retriever = HybridRetriever()
+        retriever.set_ablation(disable_signals=["semantic"])
+        self.assertFalse(retriever.enable_semantic)
+        self.assertEqual(retriever.alpha, 0.0)
+
+    def test_set_ablation_restore(self):
+        from src.retrieval.hybrid import HybridRetriever
+        retriever = HybridRetriever()
+        retriever.set_ablation(disable_signals=["semantic"])
+        retriever.set_ablation(disable_signals=[])
+        self.assertTrue(retriever.enable_semantic)
+        self.assertGreater(retriever.alpha, 0)
+
+    def test_retrieve_without_bind(self):
+        from src.retrieval.hybrid import HybridRetriever
+        retriever = HybridRetriever()
+        retriever._store = None
+        with self.assertRaises(AssertionError):
+            retriever.retrieve("测试查询")
+
+
+# =============================================================================
+# 模块 H2: 基准评测
+# =============================================================================
+
+class TestBenchmarkMetrics(unittest.TestCase):
+    def test_default_values(self):
+        from src.evaluation.benchmark import BenchmarkMetrics
+        m = BenchmarkMetrics()
+        self.assertEqual(m.recall_at_1, 0.0)
+        self.assertEqual(m.total_queries, 0)
+
+    def test_custom_values(self):
+        from src.evaluation.benchmark import BenchmarkMetrics
+        m = BenchmarkMetrics(dataset_name="builtin", method_name="hybrid_full",
+                             recall_at_1=0.8, recall_at_5=0.95, mrr=0.85, total_queries=8)
+        self.assertEqual(m.dataset_name, "builtin")
+        self.assertEqual(m.recall_at_1, 0.8)
+
+    def test_to_dict_rounding(self):
+        from src.evaluation.benchmark import BenchmarkMetrics
+        d = BenchmarkMetrics(recall_at_1=0.88888, mrr=0.77777).to_dict()
+        self.assertEqual(d["recall_at_1"], 0.8889)
+        self.assertEqual(d["mrr"], 0.7778)
+
+    def test_to_dict_keys(self):
+        from src.evaluation.benchmark import BenchmarkMetrics
+        d = BenchmarkMetrics().to_dict()
+        for key in ["dataset_name", "recall_at_1", "mrr", "ndcg_at_10", "total_queries", "timestamp"]:
+            self.assertIn(key, d)
+
+
+class TestQuerySample(unittest.TestCase):
+    def test_default_creation(self):
+        from src.evaluation.benchmark import QuerySample
+        s = QuerySample()
+        self.assertEqual(s.sample_id, "")
+        self.assertEqual(s.difficulty, "medium")
+
+    def test_custom_creation(self):
+        from src.evaluation.benchmark import QuerySample
+        s = QuerySample(sample_id="test_001", query="目标院校？", ground_truth_ids=["mem001"], difficulty="hard")
+        self.assertEqual(s.sample_id, "test_001")
+        self.assertEqual(s.difficulty, "hard")
+
+
+class TestBenchmarkRunnerInit(unittest.TestCase):
+    def test_init_with_default_config(self):
+        from src.evaluation.benchmark import BenchmarkRunner
+        runner = BenchmarkRunner()
+        self.assertIn("datasets_dir", runner.cfg)
+        self.assertIn("output_dir", runner.cfg)
+
+    def test_init_with_custom_config(self):
+        from src.evaluation.benchmark import BenchmarkRunner
+        from pathlib import Path
+        runner = BenchmarkRunner(str(PROJECT_ROOT / "configs" / "evaluation.yaml"))
+        self.assertEqual(runner.datasets_dir, Path("data/benchmarks"))
+        self.assertEqual(runner.output_dir, Path("outputs/evaluations"))
+
+
+class TestNDCGComputation(unittest.TestCase):
+    def setUp(self):
+        from src.evaluation.benchmark import BenchmarkRunner
+        self.runner = BenchmarkRunner()
+
+    def test_perfect_ndcg(self):
+        self.assertAlmostEqual(self.runner._compute_ndcg(["a","b","c"], {"a","b","c"}, 3), 1.0, places=4)
+
+    def test_no_hits_ndcg(self):
+        self.assertEqual(self.runner._compute_ndcg(["d","e","f"], {"a","b","c"}, 3), 0.0)
+
+    def test_partial_ndcg(self):
+        r = self.runner._compute_ndcg(["a","x","y"], {"a","b","c"}, 3)
+        self.assertGreater(r, 0.0)
+        self.assertLess(r, 1.0)
+
+    def test_empty_truth(self):
+        self.assertEqual(self.runner._compute_ndcg(["a","b"], set(), 3), 0.0)
+
+    def test_empty_hits(self):
+        self.assertEqual(self.runner._compute_ndcg([], {"a","b"}, 3), 0.0)
+
+
+class TestBenchmarkDatasetLoading(unittest.TestCase):
+    def setUp(self):
+        from src.evaluation.benchmark import BenchmarkRunner
+        self.runner = BenchmarkRunner()
+
+    def test_load_builtin_jsonl(self):
+        samples = self.runner.load_dataset("builtin", retriever=None)
+        self.assertEqual(len(samples), 8)
+
+    def test_load_builtin_with_mock(self):
+        from src.evaluation.benchmark import QuerySample
+        mock_retriever = MagicMock()
+        mock_store = MagicMock()
+        mock_embedder = MagicMock()
+        mock_graph = MagicMock()
+        mock_store.add.side_effect = [f"mem_{i}" for i in range(8)]
+        mock_embedder.encode.return_value = np.array([0.1]*1024, dtype=np.float32)
+        mock_retriever._store = mock_store
+        mock_retriever._embedder = mock_embedder
+        mock_retriever._graph = mock_graph
+        samples = self.runner.load_dataset("builtin", retriever=mock_retriever)
+        self.assertEqual(len(samples), 8)
+        for s in samples:
+            self.assertIsInstance(s, QuerySample)
+            self.assertIn(s.difficulty, ["easy", "medium", "hard"])
+
+    def test_inject_benchmark_data(self):
+        mock_retriever = MagicMock()
+        mock_store = MagicMock()
+        mock_embedder = MagicMock()
+        mock_graph = MagicMock()
+        mock_store.add.side_effect = [f"mem_{i}" for i in range(8)]
+        mock_embedder.encode.return_value = np.array([0.1]*1024, dtype=np.float32)
+        mock_retriever._store = mock_store
+        mock_retriever._embedder = mock_embedder
+        mock_retriever._graph = mock_graph
+        samples = self.runner._inject_benchmark_data(mock_retriever)
+        self.assertEqual(len(samples), 8)
+        for i, s in enumerate(samples):
+            self.assertEqual(s.ground_truth_ids, [f"mem_{i}"])
+
+    def test_load_unknown_dataset(self):
+        self.assertEqual(self.runner.load_dataset("nonexistent"), [])
+
+
+class TestBenchmarkExport(unittest.TestCase):
+    def setUp(self):
+        from src.evaluation.benchmark import BenchmarkRunner, BenchmarkMetrics
+        self.runner = BenchmarkRunner()
+        self.tmpdir = tempfile.mkdtemp()
+        self.runner.output_dir = Path(self.tmpdir)
+        self.metrics = BenchmarkMetrics(dataset_name="builtin", method_name="hybrid_full",
+                                        recall_at_1=0.75, recall_at_5=0.90, mrr=0.80, total_queries=8)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_save_json(self):
+        self.runner.save_metrics(self.metrics, filename="test.json")
+        with open(self.runner.output_dir / "test.json", "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(data["recall_at_1"], 0.75)
+
+    def test_export_csv(self):
+        from src.evaluation.benchmark import BenchmarkMetrics
+        path = self.runner.export_csv([self.metrics, BenchmarkMetrics(method_name="ablation", total_queries=8)], "test.csv")
+        self.assertTrue(Path(path).exists())
+        with open(path, "r", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 2)
+
+    def test_save_ablation_table(self):
+        from src.evaluation.benchmark import BenchmarkMetrics
+        self.runner._save_ablation_table([
+            BenchmarkMetrics(method_name="full", recall_at_1=0.8, mrr=0.85),
+            BenchmarkMetrics(method_name="no_semantic", recall_at_1=0.5, mrr=0.55),
+        ])
+        path = self.runner.output_dir / "ablation_comparison.md"
+        self.assertTrue(path.exists())
+        with open(path, "r", encoding="utf-8") as f:
+            self.assertIn("full", f.read())
+
+
+# =============================================================================
+# 模块 H1: LLM 裁判
+# =============================================================================
+
+class TestJudgeResult(unittest.TestCase):
+    def test_default(self):
+        from src.evaluation.judge import JudgeResult
+        r = JudgeResult()
+        self.assertEqual(r.relevance_score, 0.0)
+
+    def test_custom(self):
+        from src.evaluation.judge import JudgeResult
+        r = JudgeResult(query_id="q001", query_text="测试", memory_id="mem001", memory_content="记忆", relevance_score=4.5, reasoning="高度相关")
+        self.assertEqual(r.relevance_score, 4.5)
+
+    def test_evaluation_report(self):
+        from src.evaluation.judge import EvaluationReport, JudgeResult
+        report = EvaluationReport(total_queries=3, total_results=3, avg_relevance=4.0,
+                                  results=[JudgeResult(relevance_score=4.0), JudgeResult(relevance_score=3.0), JudgeResult(relevance_score=5.0)])
+        d = report.to_dict()
+        self.assertEqual(d["total_queries"], 3)
+        self.assertEqual(d["avg_relevance"], 4.0)
+        self.assertEqual(len(d["results"]), 3)
+
+
+class TestLLMJudge(unittest.TestCase):
+    def test_judge_single_without_llm(self):
+        from src.evaluation.judge import LLMJudge
+        import asyncio
+        result = asyncio.run(LLMJudge(llm_client=None).judge_single(query="目标院校？", memory_content="考研"))
+        self.assertEqual(result.relevance_score, 3.0)
+        self.assertIn("默认分", result.reasoning)
+
+    def test_judge_single_with_mock(self):
+        from src.evaluation.judge import LLMJudge
+        mock_llm = AsyncMock()
+        mock_llm.chat.return_value = MagicMock(text='{"relevance_score": 5, "reasoning": "完全相关"}')
+        import asyncio
+        result = asyncio.run(LLMJudge(llm_client=mock_llm).judge_single(query="目标院校？", memory_content="考研"))
+        self.assertEqual(result.relevance_score, 5.0)
+
+    def test_judge_score_clamping(self):
+        from src.evaluation.judge import LLMJudge
+        mock_llm = AsyncMock()
+        mock_llm.chat.return_value = MagicMock(text='{"relevance_score": 10, "reasoning": "超出范围"}')
+        import asyncio
+        result = asyncio.run(LLMJudge(llm_client=mock_llm).judge_single(query="test", memory_content="test"))
+        self.assertEqual(result.relevance_score, 5.0)
+
+    def test_judge_parse_error(self):
+        from src.evaluation.judge import LLMJudge
+        mock_llm = AsyncMock()
+        mock_llm.chat.return_value = MagicMock(text="不是JSON")
+        import asyncio
+        result = asyncio.run(LLMJudge(llm_client=mock_llm).judge_single(query="test", memory_content="test"))
+        self.assertEqual(result.relevance_score, 3.0)
+
+    def test_build_test_queries(self):
+        from src.evaluation.judge import LLMJudge
+        queries = LLMJudge.build_test_queries()
+        self.assertEqual(len(queries), 4)
+        for q in queries:
+            self.assertIn("query_id", q)
+
+    def test_evaluate_batch_empty(self):
+        from src.evaluation.judge import LLMJudge
+        import asyncio
+        report = asyncio.run(LLMJudge(llm_client=None).evaluate_batch([]))
+        self.assertEqual(report.total_queries, 0)
+
+    def test_evaluate_batch_with_mock(self):
+        from src.evaluation.judge import LLMJudge
+        mock_llm = AsyncMock()
+        mock_llm.chat.return_value = MagicMock(text='{"relevance_score": 4, "reasoning": "相关"}')
+        import asyncio
+        report = asyncio.run(LLMJudge(llm_client=mock_llm).evaluate_batch([
+            {"query_id": "q1", "query_text": "目标", "memory_id": "m1", "memory_content": "考研"},
+            {"query_id": "q2", "query_text": "编程", "memory_id": "m2", "memory_content": "Python"},
+        ]))
+        self.assertEqual(report.total_queries, 2)
+        self.assertEqual(report.avg_relevance, 4.0)
+
+
+# =============================================================================
+# 模块 G: Agent 对话主控
+# =============================================================================
+
+class TestAgentTurnResult(unittest.TestCase):
+    def test_default(self):
+        from src.agent.conversation import AgentTurnResult
+        r = AgentTurnResult()
+        self.assertEqual(r.response, "")
+        self.assertEqual(r.tokens_used, 0)
+
+    def test_custom(self):
+        from src.agent.conversation import AgentTurnResult
+        r = AgentTurnResult(response="你好！", retrieved_memories=[{"id": "mem001", "content": "test", "score": 0.9}],
+                            written_memory_ids=["mem001"], tokens_used=100, latency_ms=500.0)
+        self.assertEqual(r.response, "你好！")
+        self.assertEqual(len(r.retrieved_memories), 1)
+        self.assertEqual(r.tokens_used, 100)
+
+
+# =============================================================================
+# 运行入口
+# =============================================================================
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

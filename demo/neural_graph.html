@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neural Memory Graph</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: linear-gradient(135deg, #0a0e1a 0%, #111827 50%, #0f172a 100%);
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    overflow: hidden;
+    color: #e5e7eb;
+  }
+
+  #graph-container {
+    width: 100%;
+    height: 100vh;
+    position: relative;
+  }
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 背景网格 */
+  .grid-line {
+    stroke: rgba(59, 130, 246, 0.06);
+    stroke-width: 0.5;
+  }
+
+  /* 节点样式 */
+  .node-group { cursor: pointer; }
+
+  .node-circle {
+    stroke-width: 2;
+    transition: filter 0.3s ease;
+  }
+
+  .node-group:hover .node-circle {
+    filter: drop-shadow(0 0 12px rgba(59, 130, 246, 0.8));
+  }
+
+  .node-label {
+    font-size: 10px;
+    fill: #e5e7eb;
+    pointer-events: none;
+    text-anchor: middle;
+    dominant-baseline: central;
+    font-weight: 500;
+  }
+
+  /* 连接线样式 */
+  .link-line {
+    fill: none;
+    stroke-linecap: round;
+    opacity: 0.6;
+  }
+
+  /* 流动粒子 */
+  .flow-particle {
+    fill: rgba(59, 130, 246, 0.9);
+  }
+
+  /* 激活波纹 */
+  .pulse-ring {
+    fill: none;
+    stroke-width: 2;
+    pointer-events: none;
+  }
+
+  /* 节点发光效果 */
+  .glow-filter {
+    filter: url(#glow);
+  }
+
+  /* 详情面板 */
+  #detail-panel {
+    position: absolute;
+    right: 20px;
+    top: 20px;
+    width: 320px;
+    max-height: calc(100vh - 40px);
+    background: rgba(17, 24, 39, 0.92);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    border-radius: 16px;
+    padding: 20px;
+    overflow-y: auto;
+    display: none;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 60px rgba(59, 130, 246, 0.1);
+    z-index: 100;
+  }
+
+  #detail-panel h3 {
+    color: #3b82f6;
+    margin-bottom: 12px;
+    font-size: 16px;
+    border-bottom: 1px solid rgba(59, 130, 246, 0.2);
+    padding-bottom: 8px;
+  }
+
+  #detail-panel .field {
+    margin: 8px 0;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  #detail-panel .field-label {
+    color: #9ca3af;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  #detail-panel .field-value {
+    color: #e5e7eb;
+    margin-top: 2px;
+  }
+
+  #detail-panel .close-btn {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    background: none;
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #9ca3af;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+
+  #detail-panel .close-btn:hover {
+    border-color: #3b82f6;
+    color: #3b82f6;
+  }
+
+  /* 统计栏 */
+  #stats-bar {
+    position: absolute;
+    left: 20px;
+    bottom: 20px;
+    background: rgba(17, 24, 39, 0.85);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    border-radius: 12px;
+    padding: 12px 20px;
+    font-size: 12px;
+    display: flex;
+    gap: 20px;
+    z-index: 50;
+  }
+
+  #stats-bar .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  #stats-bar .stat-label { color: #9ca3af; }
+  #stats-bar .stat-value { color: #3b82f6; font-weight: 600; }
+
+  /* 控制提示 */
+  #controls-hint {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    background: rgba(17, 24, 39, 0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(59, 130, 246, 0.15);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 11px;
+    color: #9ca3af;
+    line-height: 1.8;
+    z-index: 50;
+  }
+
+  #controls-hint kbd {
+    background: rgba(59, 130, 246, 0.15);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10px;
+    color: #3b82f6;
+  }
+
+  /* BFS按钮 */
+  #bfs-btn {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    border: none;
+    color: white;
+    padding: 10px 20px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 50;
+    transition: all 0.3s;
+    box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
+  }
+
+  #bfs-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
+  }
+
+  /* 呼吸动画 */
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+
+  /* 激活闪烁 */
+  @keyframes activate-flash {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+  }
+
+  /* 图例 */
+  #legend {
+    position: absolute;
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(17, 24, 39, 0.8);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(59, 130, 246, 0.15);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 11px;
+    z-index: 50;
+  }
+
+  #legend .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+  }
+
+  #legend .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="graph-container">
+  <svg id="graph-svg"></svg>
+</div>
+
+<div id="controls-hint">
+  <kbd>拖拽</kbd> 移动节点 &nbsp; <kbd>滚轮</kbd> 缩放 &nbsp; <kbd>点击</kbd> 查看详情 &nbsp; <kbd>双击</kbd> BFS激活扩散
+</div>
+
+<div id="detail-panel">
+  <button class="close-btn" onclick="closeDetail()">✕</button>
+  <h3 id="detail-title">记忆详情</h3>
+  <div id="detail-content"></div>
+</div>
+
+<div id="stats-bar">
+  <div class="stat-item"><span class="stat-label">节点</span><span class="stat-value" id="stat-nodes">0</span></div>
+  <div class="stat-item"><span class="stat-label">连接</span><span class="stat-value" id="stat-edges">0</span></div>
+  <div class="stat-item"><span class="stat-label">密度</span><span class="stat-value" id="stat-density">0</span></div>
+  <div class="stat-item"><span class="stat-label">选中</span><span class="stat-value" id="stat-selected">-</span></div>
+</div>
+
+<div id="legend">
+  <div style="color:#9ca3af;margin-bottom:6px;font-weight:600;">节点类型</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#06b6d4;"></div>情景记忆</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;"></div>语义记忆</div>
+  <div style="color:#9ca3af;margin:8px 0 6px;font-weight:600;">关系类型</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3b82f6;"></div>相关</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#10b981;"></div>展开</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#ef4444;"></div>矛盾</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f59e0b;"></div>因果</div>
+</div>
+
+<button id="bfs-btn" onclick="runBFSFromSelected()">⚡ BFS 激活扩散</button>
+
+<script>
+// ============================================================
+// 数据注入点（由Python替换）
+// ============================================================
+const GRAPH_DATA = __GRAPH_DATA__;
+const ACTIVATIONS = __ACTIVATIONS__;
+
+// ============================================================
+// 颜色配置
+// ============================================================
+const COLORS = {
+  episodic: '#06b6d4',    // 青色 - 情景记忆
+  semantic: '#f59e0b',    // 金色 - 语义记忆
+  archived: '#6b7280',    // 灰色 - 归档
+  related: '#3b82f6',     // 蓝色 - 相关
+  elaborates: '#10b981',  // 绿色 - 展开
+  contradicts: '#ef4444', // 红色 - 矛盾
+  causes: '#f59e0b',      // 黄色 - 因果
+  activationHigh: '#ff6b6b',
+  activationMid: '#ffd93d',
+  activationLow: '#6bcb77',
+  activationNone: '#4d96ff',
+};
+
+const EDGE_COLORS = {
+  related: COLORS.related,
+  elaborates: COLORS.elaborates,
+  contradicts: COLORS.contradicts,
+  causes: COLORS.causes,
+};
+
+// ============================================================
+// 初始化SVG
+// ============================================================
+const width = window.innerWidth;
+const height = window.innerHeight;
+
+const svg = d3.select('#graph-svg')
+  .attr('width', width)
+  .attr('height', height);
+
+// 定义渐变和滤镜
+const defs = svg.append('defs');
+
+// 发光滤镜
+const glowFilter = defs.append('filter')
+  .attr('id', 'glow')
+  .attr('x', '-50%').attr('y', '-50%')
+  .attr('width', '200%').attr('height', '200%');
+glowFilter.append('feGaussianBlur')
+  .attr('stdDeviation', '4')
+  .attr('result', 'coloredBlur');
+const feMerge = glowFilter.append('feMerge');
+feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+// 节点渐变
+['episodic', 'semantic', 'archived'].forEach(type => {
+  const grad = defs.append('radialGradient')
+    .attr('id', `grad-${type}`)
+    .attr('cx', '30%').attr('cy', '30%');
+  grad.append('stop').attr('offset', '0%').attr('stop-color', lightenColor(COLORS[type], 40));
+  grad.append('stop').attr('offset', '100%').attr('stop-color', COLORS[type]);
+});
+
+// 阴影滤镜
+const shadowFilter = defs.append('filter')
+  .attr('id', 'shadow')
+  .attr('x', '-20%').attr('y', '-20%')
+  .attr('width', '140%').attr('height', '140%');
+shadowFilter.append('feDropShadow')
+  .attr('dx', 0).attr('dy', 2)
+  .attr('stdDeviation', 3)
+  .attr('flood-color', 'rgba(0,0,0,0.5)');
+
+// ============================================================
+// 绘制背景网格
+// ============================================================
+const gridGroup = svg.append('g').attr('class', 'grid');
+const gridSize = 40;
+for (let x = 0; x < width; x += gridSize) {
+  gridGroup.append('line')
+    .attr('class', 'grid-line')
+    .attr('x1', x).attr('y1', 0)
+    .attr('x2', x).attr('y2', height);
+}
+for (let y = 0; y < height; y += gridSize) {
+  gridGroup.append('line')
+    .attr('class', 'grid-line')
+    .attr('x1', 0).attr('y1', y)
+    .attr('x2', width).attr('y2', y);
+}
+
+// ============================================================
+// 创建缩放容器
+// ============================================================
+const container = svg.append('g');
+
+const zoom = d3.zoom()
+  .scaleExtent([0.2, 5])
+  .on('zoom', (event) => {
+    container.attr('transform', event.transform);
+  });
+
+svg.call(zoom);
+
+// ============================================================
+// 准备数据
+// ============================================================
+const nodes = GRAPH_DATA.nodes.map(n => ({
+  ...n,
+  x: width / 2 + (Math.random() - 0.5) * 400,
+  y: height / 2 + (Math.random() - 0.5) * 300,
+}));
+
+const links = GRAPH_DATA.edges.map(e => ({
+  source: e.source,
+  target: e.target,
+  relation: e.relation || 'related',
+  weight: e.weight || 1.0,
+}));
+
+// 更新统计
+document.getElementById('stat-nodes').textContent = nodes.length;
+document.getElementById('stat-edges').textContent = links.length;
+const maxEdges = nodes.length * (nodes.length - 1) / 2;
+const density = maxEdges > 0 ? (links.length / maxEdges).toFixed(4) : '0';
+document.getElementById('stat-density').textContent = density;
+
+// ============================================================
+// 力仿真
+// ============================================================
+const simulation = d3.forceSimulation(nodes)
+  .force('link', d3.forceLink(links).id(d => d.id).distance(120))
+  .force('charge', d3.forceManyBody().strength(-600))
+  .force('center', d3.forceCenter(width / 2, height / 2))
+  .force('collision', d3.forceCollide().radius(d => getNodeRadius(d) + 5))
+  .alphaDecay(0.02);
+
+// ============================================================
+// 绘制连接线
+// ============================================================
+const linkGroup = container.append('g').attr('class', 'links');
+
+const linkElements = linkGroup.selectAll('path')
+  .data(links)
+  .join('path')
+  .attr('class', 'link-line')
+  .attr('stroke', d => EDGE_COLORS[d.relation] || COLORS.related)
+  .attr('stroke-width', d => Math.max(1, d.weight * 3))
+  .attr('stroke-dasharray', d => d.relation === 'contradicts' ? '6,3' : null);
+
+// 流动粒子动画
+const particleGroup = container.append('g').attr('class', 'particles');
+
+links.forEach((link, i) => {
+  if (link.weight > 0.5) {
+    const particle = particleGroup.append('circle')
+      .attr('class', 'flow-particle')
+      .attr('r', 2)
+      .attr('fill', EDGE_COLORS[link.relation] || COLORS.related)
+      .attr('opacity', 0.7);
+
+    // 沿路径动画
+    function animateParticle() {
+      particle.transition()
+        .duration(3000 + Math.random() * 2000)
+        .attrTween('transform', function() {
+          return function(t) {
+            const source = link.source;
+            const target = link.target;
+            const x = source.x + (target.x - source.x) * t;
+            const y = source.y + (target.y - source.y) * t;
+            return `translate(${x},${y})`;
+          };
+        })
+        .on('end', animateParticle);
+    }
+    // 延迟启动避免同时出发
+    setTimeout(animateParticle, Math.random() * 3000);
+  }
+});
+
+// ============================================================
+// 绘制节点
+// ============================================================
+const nodeGroup = container.append('g').attr('class', 'nodes');
+
+const nodeElements = nodeGroup.selectAll('g')
+  .data(nodes)
+  .join('g')
+  .attr('class', 'node-group')
+  .call(d3.drag()
+    .on('start', dragStarted)
+    .on('drag', dragged)
+    .on('end', dragEnded)
+  );
+
+// 节点圆形
+nodeElements.append('circle')
+  .attr('class', 'node-circle')
+  .attr('r', d => getNodeRadius(d))
+  .attr('fill', d => `url(#grad-${d.layer || 'episodic'})`)
+  .attr('stroke', d => COLORS[d.layer || 'episodic'])
+  .attr('filter', 'url(#shadow)')
+  .style('animation', 'breathe 3s ease-in-out infinite')
+  .style('animation-delay', d => `${Math.random() * 3}s`);
+
+// 节点文字标签
+nodeElements.append('text')
+  .attr('class', 'node-label')
+  .text(d => truncate(d.label || d.id, 10))
+  .attr('dy', d => getNodeRadius(d) + 14);
+
+// Tooltip
+nodeElements.append('title')
+  .text(d => d.content || d.label || d.id);
+
+// ============================================================
+// 节点交互
+// ============================================================
+let selectedNode = null;
+
+nodeElements
+  .on('click', (event, d) => {
+    event.stopPropagation();
+    selectedNode = d;
+    document.getElementById('stat-selected').textContent = truncate(d.label || d.id, 8);
+    showDetail(d);
+    highlightNeighbors(d);
+  })
+  .on('dblclick', (event, d) => {
+    event.stopPropagation();
+    selectedNode = d;
+    runBFSAnimation(d);
+  });
+
+svg.on('click', () => {
+  clearHighlight();
+  closeDetail();
+  selectedNode = null;
+  document.getElementById('stat-selected').textContent = '-';
+});
+
+// ============================================================
+// 仿真tick更新
+// ============================================================
+simulation.on('tick', () => {
+  linkElements.attr('d', d => {
+    const dx = d.target.x - d.source.x;
+    const dy = d.target.y - d.source.y;
+    const dr = Math.sqrt(dx * dx + dy * dy) * 0.3;
+    return `M${d.source.x},${d.source.y} A${dr},${dr} 0 0,1 ${d.target.x},${d.target.y}`;
+  });
+
+  nodeElements.attr('transform', d => `translate(${d.x},${d.y})`);
+});
+
+// ============================================================
+// 辅助函数
+// ============================================================
+function getNodeRadius(d) {
+  const importance = d.importance || 5;
+  return 12 + importance * 2.5;
+}
+
+function truncate(str, maxLen) {
+  if (!str) return '';
+  return str.length > maxLen ? str.substring(0, maxLen) + '…' : str;
+}
+
+function lightenColor(hex, percent) {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, (num >> 16) + Math.round(2.55 * percent));
+  const g = Math.min(255, ((num >> 8) & 0x00FF) + Math.round(2.55 * percent));
+  const b = Math.min(255, (num & 0x0000FF) + Math.round(2.55 * percent));
+  return `rgb(${r},${g},${b})`;
+}
+
+function dragStarted(event, d) {
+  if (!event.active) simulation.alphaTarget(0.3).restart();
+  d.fx = d.x;
+  d.fy = d.y;
+}
+
+function dragged(event, d) {
+  d.fx = event.x;
+  d.fy = event.y;
+}
+
+function dragEnded(event, d) {
+  if (!event.active) simulation.alphaTarget(0);
+  d.fx = null;
+  d.fy = null;
+}
+
+// ============================================================
+// 高亮邻居
+// ============================================================
+function highlightNeighbors(d) {
+  const neighborIds = new Set();
+  neighborIds.add(d.id);
+
+  links.forEach(link => {
+    const sid = typeof link.source === 'object' ? link.source.id : link.source;
+    const tid = typeof link.target === 'object' ? link.target.id : link.target;
+    if (sid === d.id) neighborIds.add(tid);
+    if (tid === d.id) neighborIds.add(sid);
+  });
+
+  nodeElements.transition().duration(300)
+    .attr('opacity', n => neighborIds.has(n.id) ? 1 : 0.2);
+
+  linkElements.transition().duration(300)
+    .attr('opacity', l => {
+      const sid = typeof l.source === 'object' ? l.source.id : l.source;
+      const tid = typeof l.target === 'object' ? l.target.id : l.target;
+      return (sid === d.id || tid === d.id) ? 0.9 : 0.1;
+    });
+}
+
+function clearHighlight() {
+  nodeElements.transition().duration(300).attr('opacity', 1);
+  linkElements.transition().duration(300).attr('opacity', 0.6);
+}
+
+// ============================================================
+// 详情面板
+// ============================================================
+function showDetail(d) {
+  const panel = document.getElementById('detail-panel');
+  const title = document.getElementById('detail-title');
+  const content = document.getElementById('detail-content');
+
+  title.textContent = `记忆 [${truncate(d.id, 8)}]`;
+
+  const layerNames = { episodic: '情景记忆', semantic: '语义记忆', archived: '已归档' };
+  const layerName = layerNames[d.layer] || d.layer || '情景记忆';
+
+  content.innerHTML = `
+    <div class="field">
+      <div class="field-label">内容</div>
+      <div class="field-value">${d.content || d.label || '无内容'}</div>
+    </div>
+    <div class="field">
+      <div class="field-label">层级</div>
+      <div class="field-value" style="color:${COLORS[d.layer || 'episodic']}">${layerName}</div>
+    </div>
+    <div class="field">
+      <div class="field-label">重要性</div>
+      <div class="field-value">${'⭐'.repeat(Math.min(10, Math.round(d.importance || 5)))} (${d.importance || 5}/10)</div>
+    </div>
+    ${d.timestamp ? `<div class="field"><div class="field-label">创建时间</div><div class="field-value">${d.timestamp}</div></div>` : ''}
+    ${d.recall_count !== undefined ? `<div class="field"><div class="field-label">召回次数</div><div class="field-value">${d.recall_count} 次</div></div>` : ''}
+    ${d.retrievability !== undefined ? `<div class="field"><div class="field-label">可提取度(R)</div><div class="field-value">${d.retrievability.toFixed(4)}</div></div>` : ''}
+    ${d.stability !== undefined ? `<div class="field"><div class="field-label">稳定性(S)</div><div class="field-value">${d.stability.toFixed(2)}</div></div>` : ''}
+    ${ACTIVATIONS[d.id] !== undefined ? `<div class="field"><div class="field-label">激活值</div><div class="field-value" style="color:${getActivationColor(ACTIVATIONS[d.id])}">${ACTIVATIONS[d.id].toFixed(4)}</div></div>` : ''}
+  `;
+
+  panel.style.display = 'block';
+}
+
+function closeDetail() {
+  document.getElementById('detail-panel').style.display = 'none';
+}
+
+// ============================================================
+// BFS 激活扩散动画 ★核心亮点★
+// ============================================================
+function runBFSAnimation(startNode) {
+  if (!startNode) return;
+
+  // 计算BFS层级
+  const visited = new Map();
+  const queue = [{id: startNode.id, hop: 0}];
+  visited.set(startNode.id, 0);
+
+  while (queue.length > 0) {
+    const {id, hop} = queue.shift();
+    if (hop >= 3) continue;
+
+    links.forEach(link => {
+      const sid = typeof link.source === 'object' ? link.source.id : link.source;
+      const tid = typeof link.target === 'object' ? link.target.id : link.target;
+
+      if (sid === id && !visited.has(tid)) {
+        visited.set(tid, hop + 1);
+        queue.push({id: tid, hop: hop + 1});
+      }
+      if (tid === id && !visited.has(sid)) {
+        visited.set(sid, hop + 1);
+        queue.push({id: sid, hop: hop + 1});
+      }
+    });
+  }
+
+  // 动画：逐层激活
+  const maxHop = Math.max(...visited.values());
+  const hopColors = ['#ff6b6b', '#ff9f43', '#ffd93d', '#6bcb77', '#4d96ff'];
+
+  // 先暗化所有节点
+  nodeElements.transition().duration(200).attr('opacity', 0.15);
+  linkElements.transition().duration(200).attr('opacity', 0.05);
+
+  for (let hop = 0; hop <= maxHop; hop++) {
+    const hopNodes = [...visited.entries()].filter(([_, h]) => h === hop);
+    const delay = hop * 500;
+    const color = hopColors[Math.min(hop, hopColors.length - 1)];
+
+    setTimeout(() => {
+      // 发出脉冲波纹
+      hopNodes.forEach(([nodeId, _]) => {
+        const node = nodes.find(n => n.id === nodeId);
+        if (!node) return;
+
+        // 脉冲环
+        const pulseRing = container.append('circle')
+          .attr('class', 'pulse-ring')
+          .attr('cx', node.x)
+          .attr('cy', node.y)
+          .attr('r', getNodeRadius(node))
+          .attr('stroke', color)
+          .attr('opacity', 0.8);
+
+        pulseRing.transition()
+          .duration(800)
+          .attr('r', getNodeRadius(node) + 50)
+          .attr('opacity', 0)
+          .remove();
+      });
+
+      // 点亮节点
+      nodeElements.filter(n => hopNodes.some(([id]) => id === n.id))
+        .transition().duration(300)
+        .attr('opacity', 1)
+        .select('.node-circle')
+        .attr('stroke', color)
+        .transition().duration(1500)
+        .attr('stroke', d => COLORS[d.layer || 'episodic']);
+
+      // 点亮相关边
+      linkElements.filter(l => {
+        const sid = typeof l.source === 'object' ? l.source.id : l.source;
+        const tid = typeof l.target === 'object' ? l.target.id : l.target;
+        return hopNodes.some(([id]) => id === sid || id === tid);
+      })
+      .transition().duration(300)
+      .attr('opacity', 0.8)
+      .attr('stroke', color)
+      .transition().delay(1200).duration(500)
+      .attr('stroke', d => EDGE_COLORS[d.relation] || COLORS.related)
+      .attr('opacity', 0.6);
+
+    }, delay);
+  }
+
+  // 恢复所有节点
+  setTimeout(() => {
+    nodeElements.transition().duration(500).attr('opacity', 1);
+    linkElements.transition().duration(500).attr('opacity', 0.6);
+  }, (maxHop + 2) * 500);
+}
+
+function runBFSFromSelected() {
+  if (selectedNode) {
+    runBFSAnimation(selectedNode);
+  } else if (nodes.length > 0) {
+    selectedNode = nodes[0];
+    document.getElementById('stat-selected').textContent = truncate(selectedNode.label || selectedNode.id, 8);
+    runBFSAnimation(selectedNode);
+  }
+}
+
+function getActivationColor(val) {
+  if (val > 0.7) return COLORS.activationHigh;
+  if (val > 0.3) return COLORS.activationMid;
+  if (val > 0) return COLORS.activationLow;
+  return COLORS.activationNone;
+}
+
+// ============================================================
+// 应用已有激活值（设置节点颜色/大小）
+// ============================================================
+if (Object.keys(ACTIVATIONS).length > 0) {
+  nodeElements.select('.node-circle')
+    .attr('stroke', d => {
+      const act = ACTIVATIONS[d.id];
+      if (act === undefined) return COLORS[d.layer || 'episodic'];
+      return getActivationColor(act);
+    })
+    .attr('r', d => {
+      const act = ACTIVATIONS[d.id] || 0;
+      const baseR = getNodeRadius(d);
+      return baseR + act * 8;
+    });
+}
+
+// ============================================================
+// 窗口大小调整
+// ============================================================
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  svg.attr('width', w).attr('height', h);
+  simulation.force('center', d3.forceCenter(w / 2, h / 2));
+  simulation.alpha(0.3).restart();
+});
+</script>
+</body>
+</html>

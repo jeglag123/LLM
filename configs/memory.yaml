@@ -1,0 +1,68 @@
+# ============================================
+# 记忆系统参数配置
+# ============================================
+
+# 分层存储
+storage:
+  working_memory_max_turns: 10        # 工作记忆保留最近 N 轮对话（每轮=user+assistant）
+  working_memory_token_budget: 4000   # 工作记忆 token 预算（控制注入LLM的上下文长度）
+  persist_dir: "data/chroma"          # ChromaDB 持久化目录（相对项目根目录）
+  archive_dir: "data/archives"        # 归档目录（被遗忘机制归档的记忆）
+
+# 遗忘曲线参数（艾宾浩斯）
+# 核心公式: R = exp(-Δt / (τ * S))
+#   R = 可提取度 (0~1)，越高越容易被检索到
+#   Δt = 距离上次回忆的天数
+#   τ = 半衰期天数（控制遗忘速度）
+#   S = 记忆稳定性（初始1.0，每次召回增加）
+forgetting:
+  tau_days: 14                        # 半衰期天数（来自 MemoryBank 论文经验值，14天约遗忘50%）
+  recall_boost_factor: 0.3            # 召回强化系数 α：S_n = S_0 * (1 + 0.3n)，n=召回次数
+  archive_threshold: 0.1              # 归档阈值：R < 0.1 时自动归档（记忆几乎不可提取）
+  scan_interval_hours: 24             # 定期扫描间隔（每小时检查是否有记忆需要归档）
+
+# 重要性打分
+importance:
+  default_score: 5                    # 默认重要性分（1-10，5=一般信息）
+  keyword_boost_map:                  # 关键词加分规则（命中关键词则加分）
+    "目标": 3                         # 人生目标类，最高加分
+    "偏好": 2                         # 个人偏好
+    "身份": 3                         # 身份信息，最高加分
+    "重要": 2                         # 明确标记重要
+    "必须": 2                         # 强约束
+    "计划": 1                         # 计划类信息
+  llm_scoring_enabled: true           # 是否启用 LLM 打分（成本较高，但更准确）
+
+# 混合检索权重 ★核心创新★
+# 综合公式: score(m) = α·sim + β·recency + γ·imp + δ·act + ε·bm25
+# 五个信号各自归一化到 [0,1]，权重之和应为 1.0
+retrieval:
+  weights:
+    alpha: 0.30     # α 语义相似度 sim（BGE-M3余弦距离，信息检索经典方法）
+    beta: 0.20      # β 时间衰减 recency（艾宾浩斯R值，MemoryBank论文）
+    gamma: 0.15     # γ 重要性 imp（1~10归一化，人类记忆选择性注意）
+    delta: 0.15     # δ 图关联激活 act（BFS扩散值，联想记忆/激活扩散理论）
+    epsilon: 0.20   # ε BM25关键词匹配（参考Mem0混合检索策略，专有名词精确匹配）
+  top_k: 10         # 向量初筛返回数（从ChromaDB取top_k候选）
+  final_k: 5        # 最终返回记忆条目数（经过五信号重排后取final_k）
+  enable_semantic: true              # 语义信号开关（消融实验用）
+  enable_recency: true               # 时间信号开关
+  enable_importance: true            # 重要性信号开关
+  enable_graph_activation: true      # 图激活信号开关
+  enable_bm25: true                  # BM25关键词信号开关
+  graph_bfs_max_hops: 3              # 图扩散最大跳数（BFS深度，3跳覆盖直接+间接关联）
+  graph_activation_decay: 0.6        # 每跳衰减因子（0.6=每跳激活值乘0.6，逐层衰减）
+
+# 记忆图谱
+graph:
+  auto_link_on_store: true            # 存储时自动建链（新记忆与相似旧记忆自动连边）
+  link_similarity_threshold: 0.75     # 自动建链的语义相似度阈值（>0.75才连边）
+  max_links_per_node: 8               # 每个节点最大关联数（防止过度连接）
+
+# 蒸馏
+# 将多条高龄情景记忆压缩为简洁的语义记忆
+distillation:
+  enabled: true
+  min_age_days: 30                   # 最小年龄才考虑蒸馏（30天以上的情景记忆）
+  cluster_min_size: 5                # 聚类最小簇大小（至少5条相似记忆才蒸馏）
+  distillation_model: "default"      # 用于蒸馏的 LLM 配置名

@@ -1,0 +1,31 @@
+# Core dependencies
+openai>=1.12.0          # OpenAI-compatible API client (华为云/智谱/硅基均兼容)
+chromadb>=0.4.24        # Vector database (embedded mode)
+networkx>=3.2           # Graph computation (memory graph + BFS)
+numpy>=1.26.0           # Numerical computing (vector operations)
+PyYAML>=6.0             # Configuration management
+
+# Embeddings
+sentence-transformers>=2.5.0   # BGE-M3 model loader
+torch>=2.1.0                   # PyTorch backend for embeddings
+
+# LLM integration
+httpx>=0.27.0           # Async HTTP client (used by openai SDK)
+python-dotenv>=1.0.0    # Environment variable loading
+
+# Evaluation
+pandas>=2.2.0           # Data analysis (benchmark results)
+
+# Demo UI
+streamlit>=1.30.0       # Web demo interface
+plotly>=5.18.0          # Interactive charts (optional)
+
+# Development & Testing
+pytest>=8.0.0           # Test framework
+pytest-asyncio>=0.23.0  # Async test support
+
+# Optional: visualization (for graph display in demo)
+pyvis>=0.3.2            # NetworkX graph visualization (optional)
+
+# Optional: progress bars
+tqdm>=4.66.0            # Progress bars for long operations (optional)
