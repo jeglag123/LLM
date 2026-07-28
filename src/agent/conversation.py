@@ -451,8 +451,8 @@ class ConversationAgent:
             self._working_memory = []
             # 清空 BM25 索引
             retriever = self._get_retriever()
-            if retriever._bm25 is not None:
-                retriever._bm25 = None
+            from ..retrieval.bm25 import BM25Scorer
+            retriever._bm25 = BM25Scorer()
             logger.info("所有记忆已清空")
         except Exception as e:
             logger.error(f"清空记忆失败: {e}")
@@ -460,6 +460,29 @@ class ConversationAgent:
     # ----------------------------------------------------------
     # 持久化方法
     # ----------------------------------------------------------
+
+    def export_memories(self, filepath: str = "", layer=None) -> str:
+        """导出记忆为 JSON 文件"""
+        store = self._get_store()
+        if not filepath:
+            from datetime import datetime
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filepath = str(self._get_data_dir() / f"memories_export_{ts}.json")
+        store.export_to_json(filepath, layer=layer)
+        logger.info(f"已导出到 {filepath}")
+        return filepath
+
+    def import_memories(self, filepath: str) -> int:
+        """从 JSON 文件导入记忆"""
+        store = self._get_store()
+        count = store.import_from_json(filepath)
+        graph = self._get_graph()
+        all_entries = store.get_all_active()
+        for entry in all_entries[-count:]:
+            graph.add_node(entry.id, {"content": entry.content[:40]})
+        self._save_graph()
+        logger.info(f"已导入 {count} 条记忆")
+        return count
 
     def _get_data_dir(self) -> Path:
         """获取数据持久化目录"""

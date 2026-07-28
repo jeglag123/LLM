@@ -38,6 +38,7 @@ class EmbeddingModel:
         self.model_name = model_name
         self._model = None          # 延迟加载
         self._cache: dict[str, np.ndarray] = {}  # MD5 → vector
+        self._cache_order: list[str] = []  # 访问顺序
         self._cache_max_size = 10000  # LRU 上限
 
     @property
@@ -132,6 +133,9 @@ class EmbeddingModel:
             if key in self._cache:
                 results.append((i, self._cache[key]))
                 cache_hits += 1
+                if key in self._cache_order:
+                    self._cache_order.remove(key)
+                self._cache_order.append(key)
             else:
                 misses.append((i, text, key))
 
@@ -147,13 +151,11 @@ class EmbeddingModel:
 
             for idx, (orig_idx, text, key) in enumerate(misses):
                 vec = vectors[idx]
-                # 缓存管理
                 if len(self._cache) >= self._cache_max_size:
-                    # 简单策略：清空一半缓存
-                    keys_to_remove = list(self._cache.keys())[:len(self._cache)//2]
-                    for k in keys_to_remove:
-                        del self._cache[k]
+                    oldest_key = self._cache_order.pop(0)
+                    del self._cache[oldest_key]
                 self._cache[key] = vec
+                self._cache_order.append(key)
                 results.append((orig_idx, vec))
 
         # 按原始顺序排列
@@ -179,6 +181,7 @@ class EmbeddingModel:
     def clear_cache(self):
         """清空缓存"""
         self._cache.clear()
+        self._cache_order.clear()
         logger.info("向量缓存已清空")
 
     @property

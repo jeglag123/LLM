@@ -1149,8 +1149,18 @@ with tab_memory:
         else:
             memories = all_memories
 
+        # 关键词搜索
+        search_query = st.text_input("🔍 搜索记忆内容", placeholder="输入关键词搜索...", label_visibility="collapsed")
+        if search_query:
+            search_results = agent._get_store().search_by_keywords(search_query, layer=layer_arg)
+            # 再按对话过滤
+            if selected_conv_id != "all":
+                conv_tag = f"conv:{selected_conv_id}"
+                search_results = [m for m in search_results if conv_tag in m.tags]
+            memories = search_results
+
         # 统计指标
-        col_m1, col_m2, col_m3, col_m4 = st.columns(4)
+        col_m1, col_m2, col_m3, col_m4, col_m5 = st.columns(5)
         col_m1.metric("总计", len(memories))
         if memories:
             avg_imp = sum(m.importance for m in memories) / len(memories)
@@ -1159,10 +1169,12 @@ with tab_memory:
             col_m2.metric("平均重要性", f"{avg_imp:.1f}")
             col_m3.metric("平均R值", f"{avg_r:.3f}")
             col_m4.metric("遗忘率", f"{forget_rate:.1%}")
+            col_m5.metric("关键词数", len(agent._get_store().get_all_tags()))
         else:
             col_m2.metric("平均重要性", "-")
             col_m3.metric("平均R值", "-")
             col_m4.metric("遗忘率", "-")
+            col_m5.metric("关键词数", "-")
 
         # 记忆分布图
         if memories:
@@ -1270,6 +1282,46 @@ with tab_memory:
                     st.plotly_chart(fig_timeline, use_container_width=True)
             except (ImportError, ValueError):
                 pass
+
+        # 标签云
+        if memories and not search_query:
+            st.subheader("🏷️ 标签云")
+            all_tags = agent._get_store().get_all_tags()
+            if all_tags:
+                max_count = max(all_tags.values())
+                tag_html = ""
+                for tag, count in all_tags.items():
+                    size = 0.8 + (count / max_count) * 0.8
+                    opacity = 0.4 + (count / max_count) * 0.6
+                    tag_html += f'<span style="font-size:{size:.1f}rem;opacity:{opacity:.2f};display:inline-block;padding:2px 6px;margin:2px;border:1px solid var(--border-color);border-radius:6px;color:var(--accent-blue);">{tag}({count})</span> '
+                st.markdown(f'<div style="padding:8px;">{tag_html}</div>', unsafe_allow_html=True)
+
+        # 导出/导入操作
+        st.subheader("💾 数据操作")
+        col_exp1, col_exp2, col_exp3 = st.columns(3)
+        with col_exp1:
+            if st.button("📤 导出记忆 (JSON)", use_container_width=True, type="secondary"):
+                filepath = agent.export_memories()
+                st.success(f"✅ 已导出到: {filepath}")
+                with open(filepath, "r", encoding="utf-8") as f:
+                    st.download_button("📥 下载导出文件", data=f.read(),
+                                       file_name=Path(filepath).name, mime="application/json")
+        with col_exp2:
+            uploaded_file = st.file_uploader("📥 导入记忆 (JSON)", type=["json"], label_visibility="collapsed")
+            if uploaded_file is not None:
+                import tempfile
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".json", mode="w", encoding="utf-8") as tmp:
+                    tmp.write(uploaded_file.getvalue().decode("utf-8"))
+                    tmp_path = tmp.name
+                count = agent.import_memories(tmp_path)
+                os.unlink(tmp_path)
+                st.success(f"✅ 已导入 {count} 条记忆")
+                st.rerun()
+        with col_exp3:
+            if st.button("🗑️ 清空所有记忆", use_container_width=True, type="secondary"):
+                agent.clear_all_memories()
+                st.success("所有记忆已清空")
+                st.rerun()
 
         # 记忆卡片列表
         st.subheader("📋 记忆列表")

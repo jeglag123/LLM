@@ -334,6 +334,57 @@ class MemoryStore:
 
         return results
 
+    def search_by_keywords(self, query_text: str, layer=None, n_results: int = 50) -> list:
+        """基于关键词的全文搜索"""
+        return self.search(query_text=query_text, n_results=n_results, layer=layer)
+
+    def get_all_tags(self) -> dict:
+        """获取所有标签及其出现次数"""
+        tag_counts = {}
+        for name in ["episodic", "semantic"]:
+            coll = self.collections[name]
+            try:
+                result = coll.get(include=["metadatas"])
+                for meta in result.get("metadatas", []):
+                    tags_str = meta.get("tags", "")
+                    if tags_str:
+                        for tag in tags_str.split("|"):
+                            tag = tag.strip()
+                            if tag:
+                                tag_counts[tag] = tag_counts.get(tag, 0) + 1
+            except Exception:
+                continue
+        return dict(sorted(tag_counts.items(), key=lambda x: x[1], reverse=True))
+
+    def export_to_json(self, filepath: str, layer=None) -> int:
+        """导出记忆为 JSON 文件"""
+        entries = self.get_all_active(layer=layer)
+        data = [e.to_dict() for e in entries]
+        import json
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        logger.info(f"已导出 {len(entries)} 条记忆到 {filepath}")
+        return len(entries)
+
+    def import_from_json(self, filepath: str) -> int:
+        """从 JSON 文件导入记忆"""
+        import json
+        with open(filepath, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        count = 0
+        for item in data:
+            try:
+                entry = MemoryEntry.from_dict(item)
+                import uuid
+                entry.id = str(uuid.uuid4())[:8]
+                entry.status = "active"
+                self.add(entry)
+                count += 1
+            except Exception as e:
+                logger.warning(f"导入记忆失败: {e}")
+        logger.info(f"已导入 {count}/{len(data)} 条记忆从 {filepath}")
+        return count
+
     def _result_to_entry(self, result: dict, idx: int, is_query: bool = False) -> Optional[MemoryEntry]:
         """将 ChromaDB 查询结果转为 MemoryEntry
 
