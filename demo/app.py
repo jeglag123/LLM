@@ -455,6 +455,8 @@ def init_session_state():
         st.session_state.last_activations = {}
     if "selected_graph_node" not in st.session_state:
         st.session_state.selected_graph_node = None
+    if "renaming" not in st.session_state:
+        st.session_state.renaming = False
 
     # 多对话系统
     if "conversations" not in st.session_state:
@@ -867,23 +869,36 @@ with st.sidebar:
         _switch_conversation(conv_ids[selected_idx])
         st.rerun()
 
-    # 操作按钮
-    col_new, col_rename, col_del = st.columns([2, 1, 1])
-    with col_new:
+    # 操作按钮：新建 + 重命名 + 删除
+    col_btns = st.columns([2, 1, 1])
+    with col_btns[0]:
         if st.button("➕ 新建对话", use_container_width=True):
             new_id = _create_conversation()
             _switch_conversation(new_id)
             st.rerun()
-    with col_rename:
-        new_name = st.text_input("重命名", value=st.session_state.conversations[st.session_state.active_conversation]["name"],
-                                 label_visibility="collapsed", placeholder="新名称")
-        if new_name != st.session_state.conversations[st.session_state.active_conversation]["name"]:
-            st.session_state.conversations[st.session_state.active_conversation]["name"] = new_name
-    with col_del:
+    with col_btns[1]:
+        if st.button("✏️ 重命名", use_container_width=True, help="重命名当前对话"):
+            st.session_state.renaming = True
+    with col_btns[2]:
         if len(conv_ids) > 1:
-            if st.button("🗑️", use_container_width=True, type="secondary",
+            if st.button("🗑️ 删除", use_container_width=True, type="secondary",
                          help="删除当前对话及其记忆"):
                 _delete_conversation(st.session_state.active_conversation)
+                st.rerun()
+
+    # 重命名对话框（点击后弹出）
+    if st.session_state.get("renaming"):
+        new_name = st.text_input("新名称", value=st.session_state.conversations[st.session_state.active_conversation]["name"],
+                                 key="rename_input")
+        col_ok, col_cancel = st.columns(2)
+        with col_ok:
+            if st.button("✅ 确认", use_container_width=True):
+                st.session_state.conversations[st.session_state.active_conversation]["name"] = new_name
+                st.session_state.renaming = False
+                st.rerun()
+        with col_cancel:
+            if st.button("❌ 取消", use_container_width=True):
+                st.session_state.renaming = False
                 st.rerun()
 
     st.divider()
@@ -1136,7 +1151,7 @@ with tab_memory:
         # 对话筛选
         col_conv_filter, col_layer_filter = st.columns(2)
         with col_conv_filter:
-            conv_filter_opts = {"全部对话": "all"}
+            conv_filter_opts = {"全部对话": "all", "📊 基准测试": "benchmark"}
             for cid, cdata in st.session_state.conversations.items():
                 conv_filter_opts[cdata["name"]] = cid
             conv_filter_sel = st.selectbox(
@@ -1157,7 +1172,9 @@ with tab_memory:
         all_memories = agent._get_store().get_all_active(layer=layer_arg)
 
         # 按对话过滤
-        if selected_conv_id != "all":
+        if selected_conv_id == "benchmark":
+            memories = [m for m in all_memories if "conv:benchmark" in m.tags]
+        elif selected_conv_id != "all":
             conv_tag = f"conv:{selected_conv_id}"
             memories = [m for m in all_memories if conv_tag in m.tags]
         else:
@@ -1482,21 +1499,36 @@ with tab_graph:
         store = st.session_state.agent._get_store()
 
         # 对话筛选
-        conv_keys = list(st.session_state.conversations.keys())
-        conv_names = [st.session_state.conversations[c]["name"] for c in conv_keys]
-        conv_filter_idx = st.selectbox("筛选对话", options=range(len(conv_names)), format_func=lambda i: conv_names[i], index=0)
-        selected_conv_id = conv_keys[conv_filter_idx]
+        graph_conv_opts = {"当前对话": "active", "📊 基准测试": "benchmark", "全部节点": "all"}
+        for cid, cdata in st.session_state.conversations.items():
+            graph_conv_opts[cdata["name"]] = cid
+        conv_filter_sel = st.selectbox("筛选对话", options=list(graph_conv_opts.keys()), index=0)
+        selected_conv_id = graph_conv_opts[conv_filter_sel]
 
-        # 筛选当前对话的节点
+        # 筛选节点
         all_nodes = list(graph.G.nodes())
-        if selected_conv_id and st.session_state.active_conversation:
+        if selected_conv_id == "benchmark":
+            nodes = []
+            for nid in all_nodes:
+                entry = store.get(nid)
+                if entry and "conv:benchmark" in entry.tags:
+                    nodes.append(nid)
+        elif selected_conv_id == "active" and st.session_state.active_conversation:
+            conv_tag = f"conv:{st.session_state.active_conversation}"
+            nodes = []
+            for nid in all_nodes:
+                entry = store.get(nid)
+                if entry and conv_tag in entry.tags:
+                    nodes.append(nid)
+        elif selected_conv_id == "all":
+            nodes = all_nodes
+        else:
             conv_tag = f"conv:{selected_conv_id}"
             nodes = []
             for nid in all_nodes:
                 entry = store.get(nid)
                 if entry and conv_tag in entry.tags:
                     nodes.append(nid)
-        else:
             nodes = all_nodes
 
         # 统计信息（仅当前对话）

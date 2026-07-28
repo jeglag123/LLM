@@ -111,9 +111,9 @@ class BenchmarkRunner:
             QuerySample 列表
         """
         # "builtin" 数据集：注入测试数据到存储，返回基于真实 ID 的样本
-        if name.lower() == "builtin" and retriever:
-            logger.info("使用内置数据集：注入测试数据到存储...")
-            samples = self._inject_benchmark_data(retriever)
+        if name.lower() in ["builtin", "extended"] and retriever:
+            logger.info(f"使用内置数据集 {name}：注入测试数据到存储...")
+            samples = self._inject_benchmark_data(retriever, dataset=name.lower())
             logger.info(f"内置数据集就绪: {len(samples)} 条样本")
             return samples
 
@@ -360,12 +360,8 @@ class BenchmarkRunner:
 
         return dcg / idcg if idcg > 0 else 0.0
 
-    def _inject_benchmark_data(self, retriever) -> list[QuerySample]:
-        """向存储中注入预设测试数据，返回基于真实 ID 的查询样本
-
-        此方法创建 4 条预设记忆并写入 ChromaDB，然后基于这些记忆的真实 ID
-        构建 QuerySample，确保 ground_truth_ids 与实际存储中的 ID 一致。
-        """
+    def _inject_benchmark_data(self, retriever, dataset: str = "builtin") -> list[QuerySample]:
+        """向存储中注入预设测试数据，返回基于真实 ID 的查询样本"""
         from ..memory.storage import MemoryEntry
 
         store = getattr(retriever, '_store', None)
@@ -376,17 +372,32 @@ class BenchmarkRunner:
             logger.warning("内置基准需要绑定 store 和 embedder，回退到空样本")
             return []
 
-        # 预设测试数据（8条，匹配 builtin_samples.jsonl 的8个查询）
-        test_data = [
-            ("我想在2027年考上211大学的研究生", ["目标", "考研"], 9),
-            ("我平时喜欢用Python写代码，也学过Rust", ["偏好", "编程"], 7),
-            ("我每天早上6点起床背单词，晚上复习数学", ["习惯", "作息"], 6),
-            ("我本科是计算机专业，想通过考研提升学历", ["身份", "教育"], 8),
-            ("我喜欢看科幻电影和读技术博客", ["偏好", "兴趣"], 5),
-            ("计划暑假完成这个记忆系统项目", ["计划", "项目"], 8),
-            ("导师建议多读MemGPT和MemoryBank论文", ["建议", "学习"], 7),
-            ("复试时需要展示项目的创新点", ["目标", "复试"], 8),
-        ]
+        # 预设测试数据（按数据集分组）
+        _all_test_data = {
+            "builtin": [
+                ("我想在2027年考上211大学的研究生", ["目标", "考研"], 9),
+                ("我平时喜欢用Python写代码，也学过Rust", ["偏好", "编程"], 7),
+                ("我每天早上6点起床背单词，晚上复习数学", ["习惯", "作息"], 6),
+                ("我本科是计算机专业，想通过考研提升学历", ["身份", "教育"], 8),
+                ("我喜欢看科幻电影和读技术博客", ["偏好", "兴趣"], 5),
+                ("计划暑假完成这个记忆系统项目", ["计划", "项目"], 8),
+                ("导师建议多读MemGPT和MemoryBank论文", ["建议", "学习"], 7),
+                ("复试时需要展示项目的创新点", ["目标", "复试"], 8),
+            ],
+            "extended": [
+                ("我每周打三次篮球，周末还去游泳", ["运动", "爱好"], 6),
+                ("我觉得AI会在未来十年改变很多行业", ["AI", "观点"], 7),
+                ("最近在读《人类简史》和技术类书籍", ["阅读", "学习"], 5),
+                ("我在一家互联网公司做软件开发", ["工作", "职业"], 8),
+                ("五年内想成为技术专家，带自己的团队", ["职业规划", "目标"], 9),
+                ("我喜欢听古典音乐和轻音乐放松", ["音乐", "爱好"], 4),
+                ("考研英语每天背100个单词，做两篇阅读", ["英语", "学习"], 7),
+                ("参与过电商平台和推荐系统的开发", ["项目", "技术"], 8),
+                ("早上7点起床，晚上11点睡觉，午休30分钟", ["作息", "习惯"], 5),
+                ("深度学习主要用PyTorch，做过图像分类项目", ["深度学习", "技术"], 8),
+            ],
+        }
+        test_data = _all_test_data.get(dataset, _all_test_data["builtin"])
 
         samples = []
         for content, tags, importance in test_data:
@@ -412,63 +423,35 @@ class BenchmarkRunner:
             samples.append(mem_id)
 
         # 构建查询样本（使用真实 ID）
+        _builtin_queries = [
+            ("builtin_001", "目标院校是什么？", "用户在讨论考研规划", "easy"),
+            ("builtin_002", "喜欢的编程语言？", "用户提到技术栈", "easy"),
+            ("builtin_003", "学习时间安排", "用户描述日常作息", "medium"),
+            ("builtin_004", "考研动机", "深层原因询问", "hard"),
+            ("builtin_005", "用户的本科专业是什么？", "用户提到教育背景", "easy"),
+            ("builtin_006", "用户有什么兴趣爱好？", "用户提到个人兴趣", "medium"),
+            ("builtin_007", "暑假有什么计划？", "用户提到近期安排", "medium"),
+            ("builtin_008", "复试需要展示什么？", "用户讨论复试准备", "hard"),
+        ]
+        _extended_queries = [
+            ("ext_001", "用户最喜欢的运动是什么？", "用户提到运动爱好", "easy"),
+            ("ext_002", "用户对人工智能的看法", "用户讨论技术趋势", "medium"),
+            ("ext_003", "用户最近在读什么书？", "用户提到阅读习惯", "easy"),
+            ("ext_004", "用户的工作经验", "用户提到职业背景", "medium"),
+            ("ext_005", "用户未来五年的职业规划", "用户讨论长期目标", "hard"),
+            ("ext_006", "用户喜欢的音乐类型", "用户提到音乐品味", "easy"),
+            ("ext_007", "用户对考研英语的准备情况", "用户讨论英语复习", "medium"),
+            ("ext_008", "用户参加过哪些项目？", "用户提到项目经历", "hard"),
+            ("ext_009", "用户的作息时间", "用户描述日常生活", "easy"),
+            ("ext_010", "用户对深度学习的了解程度", "用户讨论技术能力", "hard"),
+        ]
+        _query_map = {"builtin": _builtin_queries, "extended": _extended_queries}
+        queries = _query_map.get(dataset, _builtin_queries)
         return [
             QuerySample(
-                sample_id="builtin_001",
-                query="目标院校是什么？",
-                ground_truth_ids=[samples[0]],
-                context="用户在讨论考研规划",
-                difficulty="easy",
-            ),
-            QuerySample(
-                sample_id="builtin_002",
-                query="喜欢的编程语言？",
-                ground_truth_ids=[samples[1]],
-                context="用户提到技术栈",
-                difficulty="easy",
-            ),
-            QuerySample(
-                sample_id="builtin_003",
-                query="学习时间安排",
-                ground_truth_ids=[samples[2]],
-                context="用户描述日常作息",
-                difficulty="medium",
-            ),
-            QuerySample(
-                sample_id="builtin_004",
-                query="考研动机",
-                ground_truth_ids=[samples[3]],
-                context="深层原因询问",
-                difficulty="hard",
-            ),
-            QuerySample(
-                sample_id="builtin_005",
-                query="用户的本科专业是什么？",
-                ground_truth_ids=[samples[4]],
-                context="用户提到教育背景",
-                difficulty="easy",
-            ),
-            QuerySample(
-                sample_id="builtin_006",
-                query="用户有什么兴趣爱好？",
-                ground_truth_ids=[samples[5]],
-                context="用户提到个人兴趣",
-                difficulty="medium",
-            ),
-            QuerySample(
-                sample_id="builtin_007",
-                query="暑假有什么计划？",
-                ground_truth_ids=[samples[6]],
-                context="用户提到近期安排",
-                difficulty="medium",
-            ),
-            QuerySample(
-                sample_id="builtin_008",
-                query="复试需要展示什么？",
-                ground_truth_ids=[samples[7]],
-                context="用户讨论复试准备",
-                difficulty="hard",
-            ),
+                sample_id=sid, query=q, ground_truth_ids=[samples[i]],
+                context=ctx, difficulty=d,
+            ) for i, (sid, q, ctx, d) in enumerate(queries)
         ]
 
     def _save_ablation_table(self, results: list[BenchmarkMetrics]):
