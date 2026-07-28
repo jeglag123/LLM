@@ -19,7 +19,10 @@ import streamlit as st
 import sys
 import os
 import json
+import uuid
 import tempfile
+import concurrent.futures
+import asyncio
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from typing import Optional
@@ -431,6 +434,252 @@ mark {{
 .stAlert {{
     color: var(--text-primary) !important;
 }}
+
+/* ===== 欢迎/引导卡片 ===== */
+.welcome-card {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 28px 24px;
+    margin: 16px 0;
+    text-align: center;
+    box-shadow: var(--shadow-card);
+}}
+.welcome-card .welcome-icon {{
+    font-size: 3rem;
+    margin-bottom: 12px;
+}}
+.welcome-card h2 {{
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}}
+.welcome-card p {{
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    max-width: 500px;
+    margin: 0 auto 16px auto;
+    line-height: 1.6;
+}}
+
+/* 功能引导卡片网格 */
+.feature-grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin: 16px 0;
+}}
+.feature-card {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 18px 16px;
+    text-align: center;
+    transition: all 0.3s ease;
+    cursor: default;
+}}
+.feature-card:hover {{
+    border-color: var(--border-hover);
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-card);
+}}
+.feature-card .fc-icon {{
+    font-size: 2rem;
+    margin-bottom: 8px;
+}}
+.feature-card .fc-title {{
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-bottom: 4px;
+    color: var(--text-primary);
+}}
+.feature-card .fc-desc {{
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}}
+
+/* ===== 骨架屏动画 ===== */
+@keyframes skeleton-loading {{
+    0% {{ background-position: 200% 0; }}
+    100% {{ background-position: -200% 0; }}
+}}
+.skeleton {{
+    background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%);
+    background-size: 200% 100%;
+    animation: skeleton-loading 1.5s ease-in-out infinite;
+    border-radius: 8px;
+    height: 20px;
+    margin: 8px 0;
+}}
+.skeleton-card {{
+    background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%);
+    background-size: 200% 100%;
+    animation: skeleton-loading 1.5s ease-in-out infinite;
+    border-radius: 12px;
+    height: 80px;
+    margin: 8px 0;
+    border: 1px solid var(--border-color);
+}}
+
+/* ===== 状态徽章 ===== */
+.status-badge {{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}}
+.status-badge.green {{ background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }}
+.status-badge.yellow {{ background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }}
+.status-badge.red {{ background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }}
+.status-badge.blue {{ background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); }}
+
+/* ===== 空状态 ===== */
+.empty-state {{
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-secondary);
+}}
+.empty-state .empty-icon {{
+    font-size: 4rem;
+    margin-bottom: 16px;
+    opacity: 0.5;
+}}
+.empty-state .empty-title {{
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: var(--text-primary);
+}}
+.empty-state .empty-desc {{
+    font-size: 0.9rem;
+    max-width: 400px;
+    margin: 0 auto;
+    line-height: 1.6;
+}}
+
+/* ===== 系统状态仪表盘 ===== */
+.status-dashboard {{
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 8px 0;
+}}
+.status-dashboard .sd-row {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0;
+    font-size: 0.8rem;
+}}
+.status-dashboard .sd-label {{
+    color: var(--text-secondary);
+}}
+.status-dashboard .sd-value {{
+    color: var(--text-primary);
+    font-weight: 500;
+}}
+
+/* ===== 进度条 ===== */
+.progress-bar-bg {{
+    background: var(--tab-bg);
+    border-radius: 10px;
+    height: 8px;
+    overflow: hidden;
+    margin: 4px 0;
+}}
+.progress-bar-fill {{
+    height: 100%;
+    border-radius: 10px;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+    transition: width 0.8s ease;
+}}
+
+/* ===== 标签云增强 ===== */
+.tag-chip {{
+    display: inline-block;
+    padding: 4px 12px;
+    margin: 3px 4px;
+    border-radius: 16px;
+    border: 1px solid var(--border-color);
+    font-size: 0.78rem;
+    color: var(--accent-blue);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}}
+.tag-chip:hover {{
+    background: rgba(59, 130, 246, 0.15);
+    border-color: var(--accent-blue);
+    transform: scale(1.05);
+}}
+.tag-chip.active {{
+    background: rgba(59, 130, 246, 0.2);
+    border-color: var(--accent-blue);
+}}
+
+/* ===== 统计概览卡片 ===== */
+.stat-overview {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+}}
+.stat-item-card {{
+    background: var(--bg-metric);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+}}
+.stat-item-card .sic-value {{
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--accent-blue);
+}}
+.stat-item-card .sic-label {{
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    margin-top: 2px;
+}}
+
+/* ===== 分割线装饰 ===== */
+.divider-decorated {{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 20px 0 12px 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}}
+.divider-decorated::before,
+.divider-decorated::after {{
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-color);
+}}
+
+/* ===== 工具提示美化 ===== */
+.tooltip-icon {{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--tab-bg);
+    color: var(--text-muted);
+    font-size: 0.65rem;
+    cursor: help;
+    margin-left: 4px;
+}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -565,8 +814,8 @@ def _delete_conversation(conv_id: str):
     if st.session_state.initialized and st.session_state.agent:
         try:
             st.session_state.agent.delete_conversation_memories(conv_id)
-        except Exception:
-            pass
+        except Exception as e:
+            st.warning(f"⚠️ 删除记忆时出错: {e}")
 
     if conv_id in st.session_state.conversations:
         del st.session_state.conversations[conv_id]
@@ -763,6 +1012,10 @@ def render_neural_graph(graph, store, activations: dict = None, filter_nodes: li
         activations: BFS激活值字典 {node_id: activation_value}
         filter_nodes: 仅显示这些节点（None=全部显示）
     """
+    if graph is None or store is None:
+        st.warning("⚠️ 图谱或记忆存储未初始化")
+        return
+
     activations = activations or {}
     filter_set = set(filter_nodes) if filter_nodes else None
 
@@ -971,17 +1224,56 @@ with st.sidebar:
     enable_graph = st.checkbox("✅ 图激活信号", value=True)
     enable_bm25 = st.checkbox("✅ BM25关键词信号", value=True)
 
-    # 系统统计
+    # 系统状态仪表盘（紧凑显示）
     if st.session_state.initialized and st.session_state.agent:
-        st.subheader("📊 系统统计")
+        st.subheader("📊 系统状态")
         stats = st.session_state.agent.get_memory_stats()
-        st.metric("情景记忆", stats["store_counts"].get("episodic", 0))
-        st.metric("语义记忆", stats["store_counts"].get("semantic", 0))
-        st.metric("图谱节点", stats["graph_stats"].get("node_count", 0))
-        st.metric("图谱边数", stats["graph_stats"].get("edge_count", 0))
+        ep_count = stats["store_counts"].get("episodic", 0)
+        sem_count = stats["store_counts"].get("semantic", 0)
+        node_count = stats["graph_stats"].get("node_count", 0)
+        edge_count = stats["graph_stats"].get("edge_count", 0)
+        total_mem = ep_count + sem_count
+
+        # 状态指示
+        if total_mem > 0:
+            st.markdown(f'<span class="status-badge green">● 运行中 — {total_mem} 条记忆</span>', unsafe_allow_html=True)
+        else:
+            st.markdown(f'<span class="status-badge yellow">● 待机 — 暂无记忆</span>', unsafe_allow_html=True)
+
+        st.markdown(f"""
+        <div class="status-dashboard">
+            <div class="sd-row">
+                <span class="sd-label">🧠 情景记忆</span>
+                <span class="sd-value">{ep_count}</span>
+            </div>
+            <div class="sd-row">
+                <span class="sd-label">📚 语义记忆</span>
+                <span class="sd-value">{sem_count}</span>
+            </div>
+            <div class="sd-row">
+                <span class="sd-label">🕸️ 图谱节点</span>
+                <span class="sd-value">{node_count}</span>
+            </div>
+            <div class="sd-row">
+                <span class="sd-label">🔗 图谱边数</span>
+                <span class="sd-value">{edge_count}</span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        # 记忆填充率（进度条）
+        max_capacity = 200
+        fill_pct = min(100, int(total_mem / max_capacity * 100))
+        st.markdown(f"""
+        <div style="font-size:0.7rem;color:var(--text-muted);margin-bottom:2px;">记忆容量使用率</div>
+        <div class="progress-bar-bg">
+            <div class="progress-bar-fill" style="width:{fill_pct}%;"></div>
+        </div>
+        <div style="font-size:0.65rem;color:var(--text-muted);text-align:right;">{total_mem}/{max_capacity}</div>
+        """, unsafe_allow_html=True)
 
         # 持久化状态指示器
-        st.subheader("💾 记忆持久化")
+        st.markdown('<div class="divider-decorated">持久化存储</div>', unsafe_allow_html=True)
         from pathlib import Path
         data_dir = PROJECT_ROOT / "data"
         chroma_ok = (data_dir / "chroma" / "chroma.sqlite3").exists()
@@ -989,10 +1281,10 @@ with st.sidebar:
         wm_ok = (data_dir / "working_memory.json").exists()
         chroma_size = sum(f.stat().st_size for f in (data_dir / "chroma").rglob("*") if f.is_file()) / 1024 if (data_dir / "chroma").exists() else 0
         st.markdown(f"""
-        <div style="font-size:0.8rem;color:var(--text-secondary);padding:4px 0;">
-            <div>ChromaDB: {'✅' if chroma_ok else '❌'} {chroma_size:.0f}KB</div>
-            <div>记忆图谱: {'✅' if graph_ok else '❌'}</div>
-            <div>工作记忆: {'✅' if wm_ok else '❌'}</div>
+        <div class="status-dashboard">
+            <div class="sd-row"><span class="sd-label">ChromaDB</span><span class="sd-value">{'✅' if chroma_ok else '❌'} {chroma_size:.0f}KB</span></div>
+            <div class="sd-row"><span class="sd-label">记忆图谱</span><span class="sd-value">{'✅' if graph_ok else '❌'}</span></div>
+            <div class="sd-row"><span class="sd-label">工作记忆</span><span class="sd-value">{'✅' if wm_ok else '❌'}</span></div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1049,7 +1341,46 @@ with tab_chat:
                 st.rerun()
 
     if not (st.session_state.initialized and st.session_state.agent):
-        st.markdown('<div class="loading-banner">👈 请先在侧边栏点击「🔄 初始化系统」</div>', unsafe_allow_html=True)
+        st.markdown("""
+        <div class="welcome-card">
+            <div class="welcome-icon">🧠</div>
+            <h2>欢迎使用 Agent Memory System</h2>
+            <p>一个具备长期记忆能力的 AI 助手系统。它能记住你之前说过的话，
+            在后续对话中自然引用，无需重复。</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        # 功能引导卡片
+        st.markdown("""
+        <div class="feature-grid">
+            <div class="feature-card">
+                <div class="fc-icon">💬</div>
+                <div class="fc-title">智能对话</div>
+                <div class="fc-desc">与 AI 交谈，记忆自动保存</div>
+            </div>
+            <div class="feature-card">
+                <div class="fc-icon">🧠</div>
+                <div class="fc-title">记忆存储</div>
+                <div class="fc-desc">情景+语义双层记忆架构</div>
+            </div>
+            <div class="feature-card">
+                <div class="fc-icon">🔍</div>
+                <div class="fc-title">五信号检索</div>
+                <div class="fc-desc">语义+时间+重要性+图+BM25</div>
+            </div>
+            <div class="feature-card">
+                <div class="fc-icon">🕸️</div>
+                <div class="fc-title">记忆图谱</div>
+                <div class="fc-desc">交互式神经网络可视化</div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        if st.session_state.auto_init_error:
+            st.error(f"⚠️ 自动初始化失败: {st.session_state.auto_init_error}")
+            st.info("👈 请在侧边栏点击「🔄 初始化系统」手动重试")
+        else:
+            st.info("👈 请在侧边栏点击「🔄 初始化系统」开始使用")
     else:
         # 系统已初始化，显示正常的对话界面（无横幅）
         pass
@@ -1321,11 +1652,11 @@ with tab_memory:
             if all_tags:
                 max_count = max(all_tags.values())
                 tag_html = ""
-                for tag, count in all_tags.items():
-                    size = 0.8 + (count / max_count) * 0.8
-                    opacity = 0.4 + (count / max_count) * 0.6
-                    tag_html += f'<span style="font-size:{size:.1f}rem;opacity:{opacity:.2f};display:inline-block;padding:2px 6px;margin:2px;border:1px solid var(--border-color);border-radius:6px;color:var(--accent-blue);">{tag}({count})</span> '
-                st.markdown(f'<div style="padding:8px;">{tag_html}</div>', unsafe_allow_html=True)
+                for tag, count in sorted(all_tags.items(), key=lambda x: x[1], reverse=True):
+                    size = 0.78 + (count / max_count) * 0.5
+                    opacity = 0.5 + (count / max_count) * 0.5
+                    tag_html += f'<span class="tag-chip" style="font-size:{size:.1f}rem;opacity:{opacity:.2f};">{tag} <span style="color:var(--text-muted);font-size:0.7rem;">({count})</span></span> '
+                st.markdown(f'<div style="padding:8px;line-height:2.2;">{tag_html}</div>', unsafe_allow_html=True)
 
         # 导出/导入操作
         st.subheader("💾 数据操作")
@@ -1389,7 +1720,13 @@ with tab_memory:
                     st.text(f"关键词: {', '.join(entry.keywords[:5]) if entry.keywords else '无'}")
                     st.text(f"标签: {', '.join(entry.tags)}")
     else:
-        st.info("请先初始化系统")
+        st.markdown("""
+        <div class="empty-state">
+            <div class="empty-icon">🧠</div>
+            <div class="empty-title">请先初始化系统</div>
+            <div class="empty-desc">在侧边栏点击「🔄 初始化系统」后即可查看记忆库。</div>
+        </div>
+        """, unsafe_allow_html=True)
 
 
 # ============================================================
@@ -1477,11 +1814,29 @@ with tab_search:
                         explanation = retriever.explain(query, n_results=5)
                         st.text(explanation)
                 else:
-                    st.warning("未找到相关记忆")
+                    st.markdown("""
+                    <div class="empty-state">
+                        <div class="empty-icon">🔍</div>
+                        <div class="empty-title">未找到相关记忆</div>
+                        <div class="empty-desc">系统中暂无与查询匹配的记忆。请先在「💬 对话」Tab中发送消息产生记忆后再来检索。</div>
+                    </div>
+                    """, unsafe_allow_html=True)
         else:
-            st.info("输入查询后点击检索按钮")
+            st.markdown("""
+            <div class="empty-state">
+                <div class="empty-icon">🔎</div>
+                <div class="empty-title">准备检索</div>
+                <div class="empty-desc">输入查询词后点击「执行检索」按钮，系统将使用五信号混合检索算法查找相关记忆。</div>
+            </div>
+            """, unsafe_allow_html=True)
     else:
-        st.info("请先初始化系统")
+        st.markdown("""
+        <div class="empty-state">
+            <div class="empty-icon">🔍</div>
+            <div class="empty-title">请先初始化系统</div>
+            <div class="empty-desc">在侧边栏点击「🔄 初始化系统」后即可使用检索功能。</div>
+        </div>
+        """, unsafe_allow_html=True)
 
 
 # ============================================================
@@ -1568,9 +1923,21 @@ with tab_graph:
                 activations = st.session_state.get('last_activations', {})
                 render_neural_graph(graph, store, activations, filter_nodes=nodes)
         else:
-            st.info("图谱暂无节点 — 请先在「💬 对话」Tab中发送消息产生记忆")
+            st.markdown("""
+            <div class="empty-state">
+                <div class="empty-icon">🕸️</div>
+                <div class="empty-title">图谱为空</div>
+                <div class="empty-desc">还没有记忆节点。请先在「💬 对话」Tab中发送消息，系统会自动创建记忆并构建图谱关联。</div>
+            </div>
+            """, unsafe_allow_html=True)
     else:
-        st.info("请先初始化系统")
+        st.markdown("""
+        <div class="empty-state">
+            <div class="empty-icon">🕸️</div>
+            <div class="empty-title">请先初始化系统</div>
+            <div class="empty-desc">在侧边栏点击「🔄 初始化系统」后即可查看记忆图谱。</div>
+        </div>
+        """, unsafe_allow_html=True)
 
 
 # ============================================================
@@ -1655,7 +2022,7 @@ with tab_eval:
                             } for _, jr in judge_results]
                             st.download_button(
                                 label="📥 下载裁判结果 (JSON)",
-                                data=_json.dumps(judge_data, ensure_ascii=False, indent=2),
+                                data=json.dumps(judge_data, ensure_ascii=False, indent=2),
                                 file_name="judge_results.json",
                                 mime="application/json",
                                 type="secondary",
