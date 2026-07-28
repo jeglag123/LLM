@@ -457,6 +457,28 @@ class ConversationAgent:
         except Exception as e:
             logger.error(f"清空记忆失败: {e}")
 
+    def delete_conversation_memories(self, conv_id: str) -> int:
+        """删除指定对话的所有持久化记忆和图谱节点"""
+        if not conv_id:
+            return 0
+        tag = f"conv:{conv_id}"
+        store = self._get_store()
+        # 删除 ChromaDB 中的记忆
+        count = store.delete_by_tag(tag)
+        # 删除图谱中的对应节点
+        graph = self._get_graph()
+        all_entries = store.get_all_active()
+        remaining_ids = {e.id for e in all_entries}
+        # 移除不在任何记忆中的图谱节点
+        removed = 0
+        for node_id in list(graph.G.nodes()):
+            if node_id not in remaining_ids:
+                graph.remove_node(node_id)
+                removed += 1
+        self._save_graph()
+        logger.info(f"已删除对话 {conv_id} 的 {count} 条记忆和 {removed} 个图谱节点")
+        return count
+
     # ----------------------------------------------------------
     # 持久化方法
     # ----------------------------------------------------------

@@ -1,0 +1,10 @@
+{"sample_id": "ext_001", "query": "用户最喜欢的运动是什么？", "ground_truth_ids": ["sports_pref"], "context": "用户提到运动爱好", "difficulty": "easy"}
+{"sample_id": "ext_002", "query": "用户对人工智能的看法", "ground_truth_ids": ["ai_opinion"], "context": "用户讨论技术趋势", "difficulty": "medium"}
+{"sample_id": "ext_003", "query": "用户最近在读什么书？", "ground_truth_ids": ["reading"], "context": "用户提到阅读习惯", "difficulty": "easy"}
+{"sample_id": "ext_004", "query": "用户的工作经验", "ground_truth_ids": ["work_exp"], "context": "用户提到职业背景", "difficulty": "medium"}
+{"sample_id": "ext_005", "query": "用户未来五年的职业规划", "ground_truth_ids": ["career_plan"], "context": "用户讨论长期目标", "difficulty": "hard"}
+{"sample_id": "ext_006", "query": "用户喜欢的音乐类型", "ground_truth_ids": ["music_pref"], "context": "用户提到音乐品味", "difficulty": "easy"}
+{"sample_id": "ext_007", "query": "用户对考研英语的准备情况", "ground_truth_ids": ["english_prep"], "context": "用户讨论英语复习", "difficulty": "medium"}
+{"sample_id": "ext_008", "query": "用户参加过哪些项目？", "ground_truth_ids": ["projects"], "context": "用户提到项目经历", "difficulty": "hard"}
+{"sample_id": "ext_009", "query": "用户的作息时间", "ground_truth_ids": ["daily_routine"], "context": "用户描述日常生活", "difficulty": "easy"}
+{"sample_id": "ext_010", "query": "用户对深度学习的了解程度", "ground_truth_ids": ["dl_knowledge"], "context": "用户讨论技术能力", "difficulty": "hard"}

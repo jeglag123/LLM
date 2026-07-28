@@ -555,9 +555,16 @@ def _switch_conversation(conv_id: str):
 
 
 def _delete_conversation(conv_id: str):
-    """删除对话"""
+    """删除对话及关联的记忆和图谱节点"""
     if len(st.session_state.conversations) <= 1:
         return
+
+    # 同步删除持久化记忆和图谱节点
+    if st.session_state.initialized and st.session_state.agent:
+        try:
+            st.session_state.agent.delete_conversation_memories(conv_id)
+        except Exception:
+            pass
 
     if conv_id in st.session_state.conversations:
         del st.session_state.conversations[conv_id]
@@ -834,43 +841,50 @@ with st.sidebar:
 
     st.divider()
 
-    # 多对话管理
+    # 多对话管理（美化版）
     st.subheader("💬 对话管理")
-    conv_names = [f"{v['name']} ({len(v['messages'])//2}轮)" for v in st.session_state.conversations.values()]
+    st.markdown('<div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px;">每个对话拥有独立的记忆空间</div>', unsafe_allow_html=True)
+
+    conv_names = []
     conv_ids = list(st.session_state.conversations.keys())
+    for cid in conv_ids:
+        c = st.session_state.conversations[cid]
+        msg_count = len(c["messages"]) // 2
+        is_active = " 🟢" if cid == st.session_state.active_conversation else ""
+        conv_names.append(f"{c['name']}{is_active} ({msg_count}轮)")
+
     current_idx = conv_ids.index(st.session_state.active_conversation) if st.session_state.active_conversation in conv_ids else 0
 
-    col_new, col_sel = st.columns([1, 3])
+    # 对话切换卡片
+    selected_idx = st.selectbox(
+        "切换对话",
+        options=range(len(conv_ids)),
+        format_func=lambda i: conv_names[i] if i < len(conv_names) else "?",
+        index=current_idx,
+        label_visibility="collapsed",
+    )
+    if conv_ids[selected_idx] != st.session_state.active_conversation:
+        _switch_conversation(conv_ids[selected_idx])
+        st.rerun()
+
+    # 操作按钮
+    col_new, col_rename, col_del = st.columns([2, 1, 1])
     with col_new:
-        if st.button("➕ 新建", use_container_width=True):
+        if st.button("➕ 新建对话", use_container_width=True):
             new_id = _create_conversation()
             _switch_conversation(new_id)
             st.rerun()
-    with col_sel:
-        selected_idx = st.selectbox(
-            "切换对话",
-            options=range(len(conv_ids)),
-            format_func=lambda i: conv_names[i] if i < len(conv_names) else "?",
-            index=current_idx,
-            label_visibility="collapsed",
-        )
-        if conv_ids[selected_idx] != st.session_state.active_conversation:
-            _switch_conversation(conv_ids[selected_idx])
-            st.rerun()
-
-    # 重命名 / 删除当前对话
-    if len(conv_ids) > 1:
-        with st.expander("对话设置", expanded=False):
-            new_name = st.text_input("重命名", value=st.session_state.conversations[st.session_state.active_conversation]["name"])
-            col_rename, col_del = st.columns(2)
-            with col_rename:
-                if st.button("✏️ 重命名", use_container_width=True):
-                    st.session_state.conversations[st.session_state.active_conversation]["name"] = new_name
-                    st.rerun()
-            with col_del:
-                if st.button("🗑️ 删除", use_container_width=True, type="secondary"):
-                    _delete_conversation(st.session_state.active_conversation)
-                    st.rerun()
+    with col_rename:
+        new_name = st.text_input("重命名", value=st.session_state.conversations[st.session_state.active_conversation]["name"],
+                                 label_visibility="collapsed", placeholder="新名称")
+        if new_name != st.session_state.conversations[st.session_state.active_conversation]["name"]:
+            st.session_state.conversations[st.session_state.active_conversation]["name"] = new_name
+    with col_del:
+        if len(conv_ids) > 1:
+            if st.button("🗑️", use_container_width=True, type="secondary",
+                         help="删除当前对话及其记忆"):
+                _delete_conversation(st.session_state.active_conversation)
+                st.rerun()
 
     st.divider()
 
@@ -1639,19 +1653,41 @@ with tab_eval:
         # 显示数据集信息
         st.markdown("""
         <div style="font-size:0.85rem;color:var(--text-secondary);padding:8px 12px;margin-bottom:8px;border:1px solid var(--border-color);border-radius:8px;">
-        <strong>📊 内置数据集（builtin）</strong>：8条测试样本，覆盖考研规划、编程偏好、学习安排、个人兴趣等场景<br>
-        <strong>评测指标</strong>：Recall@K（召回率）、MRR（平均倒数排名）、NDCG（归一化折损累积增益）<br>
-        每次运行会注入8条测试记忆到系统，然后执行8个查询测试检索质量
+        <strong>📊 内置数据集</strong>：builtin（8条）/ extended（10条）覆盖考研、编程、生活、技术等多场景<br>\n        <strong>评测指标</strong>：Recall@K、MRR、NDCG、Token效率、平均延迟<br>\n        💡 支持上传自定义 JSONL 数据集（每行一条 {"sample_id":"","query":"","ground_truth_ids":[],"difficulty":""}）
         </div>
         """, unsafe_allow_html=True)
 
-        dataset_display = st.selectbox("选择数据集", ["builtin (内置测试数据, 8条样本)", "locomo (需外部数据集)", "longmemeval_s (需外部数据集)"])
-        _dataset_map = {
-            "builtin (内置测试数据, 8条样本)": "builtin",
-            "locomo (需外部数据集)": "locomo",
-            "longmemeval_s (需外部数据集)": "longmemeval_s",
-        }
+        dataset_options = ["builtin (内置测试数据, 8条样本)", "extended (扩展测试数据, 10条样本)"]
+        dataset_display = st.selectbox("选择数据集", dataset_options)
+        _dataset_map = {"builtin (内置测试数据, 8条样本)": "builtin", "extended (扩展测试数据, 10条样本)": "extended"}
         _dataset_actual = _dataset_map.get(dataset_display, "builtin")
+
+        # 上传自定义数据集
+        uploaded_benchmark = st.file_uploader("📤 或上传自定义数据集 (JSONL)", type=["jsonl"], label_visibility="collapsed")
+        if uploaded_benchmark is not None:
+            import tempfile
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".jsonl", mode="wb") as tmp:
+                tmp.write(uploaded_benchmark.getvalue())
+                tmp_path = tmp.name
+            from src.evaluation.benchmark import QuerySample
+            custom_samples = []
+            for line in open(tmp_path, "r", encoding="utf-8"):
+                line = line.strip()
+                if line:
+                    import json as _j
+                    obj = _j.loads(line)
+                    custom_samples.append(QuerySample(
+                        sample_id=obj.get("sample_id", f"custom_{len(custom_samples)}"),
+                        query=obj.get("query", ""),
+                        ground_truth_ids=obj.get("ground_truth_ids", []),
+                        difficulty=obj.get("difficulty", "medium"),
+                    ))
+            os.unlink(tmp_path)
+            if custom_samples:
+                st.session_state.custom_benchmark = custom_samples
+                st.success(f"✅ 已加载 {len(custom_samples)} 条自定义测试样本")
+            else:
+                st.warning("⚠️ 数据集为空")
 
         if st.button("🚀 运行基准测试", type="primary"):
             with st.spinner("运行评测中..."):
@@ -1659,10 +1695,18 @@ with tab_eval:
                 agent = st.session_state.agent
                 if agent:
                     runner = BenchmarkRunner()
-                    metrics = runner.run_benchmark(
-                        retriever=agent._get_retriever(),
-                        dataset_name=_dataset_actual,
-                    )
+                    custom_samples = st.session_state.get("custom_benchmark")
+                    if custom_samples:
+                        metrics = runner.run_benchmark(
+                            retriever=agent._get_retriever(),
+                            dataset_name="custom",
+                            samples=custom_samples,
+                        )
+                    else:
+                        metrics = runner.run_benchmark(
+                            retriever=agent._get_retriever(),
+                            dataset_name=_dataset_actual,
+                        )
 
                     c1, c2, c3 = st.columns(3)
                     c1.metric("Recall@1", f"{metrics.recall_at_1:.3f}")

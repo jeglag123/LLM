@@ -400,7 +400,7 @@ class BenchmarkRunner:
                 layer="episodic",
                 importance=float(importance),
                 embedding=embedding,
-                tags=tags,
+                tags=tags + ["conv:benchmark"],
                 keywords=tags,
             )
             mem_id = store.add(entry)

@@ -356,6 +356,28 @@ class MemoryStore:
                 continue
         return dict(sorted(tag_counts.items(), key=lambda x: x[1], reverse=True))
 
+
+    def delete_by_tag(self, tag: str) -> int:
+        """删除所有包含指定标签的记忆"""
+        count = 0
+        for name, coll in self.collections.items():
+            try:
+                result = coll.get()
+                ids_to_delete = []
+                for i, mid in enumerate(result.get('ids', [])):
+                    meta = result['metadatas'][i] if i < len(result.get('metadatas', [])) else {}
+                    tags_str = meta.get('tags', '')
+                    if tag in tags_str:
+                        ids_to_delete.append(mid)
+                if ids_to_delete:
+                    coll.delete(ids=ids_to_delete)
+                    count += len(ids_to_delete)
+            except Exception:
+                continue
+        if count:
+            logger.info(f'已删除 {count} 条标签为 {tag} 的记忆')
+        return count
+
     def export_to_json(self, filepath: str, layer=None) -> int:
         """导出记忆为 JSON 文件"""
         entries = self.get_all_active(layer=layer)
