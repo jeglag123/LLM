@@ -416,9 +416,12 @@ class BenchmarkRunner:
             )
             mem_id = store.add(entry)
 
-            # 添加到图谱
+            # 添加到图谱并建链
             if graph:
                 graph.add_node(mem_id, {"content": content[:40]})
+                # 与上一个节点建链（形成链条）
+                if samples:
+                    graph.add_link(samples[-1], mem_id, graph.EDGE_RELATED, weight=0.8)
 
             samples.append(mem_id)
 

@@ -647,6 +647,106 @@ class TestAgentTurnResult(unittest.TestCase):
         self.assertEqual(len(r.retrieved_memories), 1)
         self.assertEqual(r.tokens_used, 100)
 
+class TestSemanticMemory(unittest.TestCase):
+    """语义记忆功能测试"""
+
+    def setUp(self):
+        from src.memory.storage import MemoryStore, MemoryEntry
+        import tempfile
+        self.tmpdir = tempfile.mkdtemp()
+        self.store = MemoryStore(persist_dir=self.tmpdir)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_create_semantic_entry(self):
+        """创建语义记忆条目"""
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="用户喜欢Python编程", layer="semantic", importance=8.0, tags=["偏好", "编程"])
+        mem_id = self.store.add(entry)
+        retrieved = self.store.get(mem_id)
+        self.assertIsNotNone(retrieved)
+        self.assertEqual(retrieved.layer, "semantic")
+        self.assertEqual(retrieved.importance, 8.0)
+
+    def test_semantic_search(self):
+        """语义记忆可被检索"""
+        from src.memory.storage import MemoryEntry
+        self.store.add(MemoryEntry(content="考研目标是211大学计算机专业", layer="semantic", importance=9.0))
+        self.store.add(MemoryEntry(content="今天天气很好适合散步", layer="episodic", importance=3.0))
+        results = self.store.search(query_text="考研目标", n_results=5)
+        contents = [r.content for r in results]
+        self.assertTrue(any("考研" in c for c in contents))
+
+    def test_layer_isolation(self):
+        """情景和语义记忆应分层存储"""
+        from src.memory.storage import MemoryEntry
+        self.store.add(MemoryEntry(content="情景记忆测试", layer="episodic"))
+        self.store.add(MemoryEntry(content="语义记忆测试", layer="semantic"))
+        episodic = self.store.get_all_active(layer="episodic")
+        semantic = self.store.get_all_active(layer="semantic")
+        self.assertEqual(len(episodic), 1)
+        self.assertEqual(len(semantic), 1)
+
+    def test_episodic_to_semantic_distillation(self):
+        """蒸馏后的记忆应标记为 distilled 状态"""
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="蒸馏后的语义记忆", layer="semantic", status="distilled")
+        mem_id = self.store.add(entry)
+        retrieved = self.store.get(mem_id)
+        self.assertEqual(retrieved.status, "distilled")
+
+    def test_semantic_importance_high(self):
+        """语义记忆通常有较高重要性"""
+        from src.memory.storage import MemoryEntry
+        entry = MemoryEntry(content="核心身份信息", layer="semantic", importance=9.0)
+        mem_id = self.store.add(entry)
+        retrieved = self.store.get(mem_id)
+        self.assertGreaterEqual(retrieved.importance, 7.0)
+
+    def test_benchmark_data_tagged(self):
+        """基准测试数据应带有 conv:benchmark 标签"""
+        from src.evaluation.benchmark import BenchmarkRunner
+        from unittest.mock import MagicMock
+        import numpy as np
+        mock_retriever = MagicMock()
+        mock_store = MagicMock()
+        mock_embedder = MagicMock()
+        mock_graph = MagicMock()
+        mock_store.add.side_effect = [f"mem_{i}" for i in range(8)]
+        mock_embedder.encode.return_value = np.array([0.1]*1024, dtype=np.float32)
+        mock_retriever._store = mock_store
+        mock_retriever._embedder = mock_embedder
+        mock_retriever._graph = mock_graph
+        runner = BenchmarkRunner()
+        samples = runner.load_dataset("builtin", retriever=mock_retriever)
+        self.assertEqual(len(samples), 8)
+        # 验证 store.add 被调用时 tags 包含 conv:benchmark
+        call_args_list = mock_store.add.call_args_list
+        for call_args in call_args_list:
+            entry = call_args[0][0]
+            self.assertIn("conv:benchmark", entry.tags)
+
+    def test_graph_has_edges_for_benchmark(self):
+        """基准测试数据在图谱中应有边连接"""
+        from src.evaluation.benchmark import BenchmarkRunner
+        from unittest.mock import MagicMock
+        import numpy as np
+        mock_retriever = MagicMock()
+        mock_store = MagicMock()
+        mock_embedder = MagicMock()
+        mock_graph = MagicMock()
+        mock_store.add.side_effect = [f"mem_{i}" for i in range(8)]
+        mock_embedder.encode.return_value = np.array([0.1]*1024, dtype=np.float32)
+        mock_retriever._store = mock_store
+        mock_retriever._embedder = mock_embedder
+        mock_retriever._graph = mock_graph
+        runner = BenchmarkRunner()
+        runner.load_dataset("builtin", retriever=mock_retriever)
+        # 验证 add_link 被调用（形成边）
+        self.assertGreater(mock_graph.add_link.call_count, 0)
+
 
 # =============================================================================
 # 运行入口

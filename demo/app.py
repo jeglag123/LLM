@@ -87,31 +87,31 @@ st.markdown(f"""
     --border-glow: rgba(59, 130, 246, 0.3);
 
     /* 当前主题色（由 Python 变量注入） */
-    --bg-primary: {'#0f172a' if is_dark else '#f0f4ff'};
-    --bg-secondary: {'#1e293b' if is_dark else '#f0f2f5'};
-    --bg-card: {'#1e293b' if is_dark else '#f8fafc'};
-    --bg-card-hover: {'#263548' if is_dark else '#e8edf5'};
-    --bg-glass: {'rgba(30, 41, 59, 0.85)' if is_dark else 'rgba(255, 255, 255, 0.92)'};
-    --bg-input: {'rgba(30, 41, 59, 0.8)' if is_dark else '#f0f2f5'};
-    --bg-metric: {'rgba(30, 41, 59, 0.6)' if is_dark else '#f0f4ff'};
-    --text-primary: {'#f1f5f9' if is_dark else '#1e293b'};
-    --text-secondary: {'#94a3b8' if is_dark else '#475569'};
-    --text-muted: {'#64748b' if is_dark else '#94a3b8'};
-    --border-color: {'rgba(59, 130, 246, 0.15)' if is_dark else '#cbd5e1'};
-    --border-hover: {'rgba(59, 130, 246, 0.3)' if is_dark else '#3b82f6'};
-    --shadow-card: {'0 4px 20px rgba(0, 0, 0, 0.3)' if is_dark else '0 4px 20px rgba(0, 0, 0, 0.08)'};
-    --gradient-bg: {'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)' if is_dark else 'linear-gradient(135deg, #f0f4ff 0%, #ffffff 50%, #f0f4ff 100%)'};
-    --sidebar-bg: {'rgba(15, 23, 42, 0.92)' if is_dark else 'rgba(240, 244, 255, 0.92)'};
-    --tab-bg: {'rgba(30, 41, 59, 0.6)' if is_dark else '#e8edf5'};
+    --bg-primary: {'#0f172a' if is_dark else '#f5f5f4'};
+    --bg-secondary: {'#292524' if is_dark else '#e8e8e5'};
+    --bg-card: {'#292524' if is_dark else '#ffffff'};
+    --bg-card-hover: {'#263548' if is_dark else '#f0efed'};
+    --bg-glass: {'rgba(30, 41, 59, 0.85)' if is_dark else 'rgba(255, 255, 255, 0.95)'};
+    --bg-input: {'rgba(30, 41, 59, 0.8)' if is_dark else '#e8e8e5'};
+    --bg-metric: {'rgba(30, 41, 59, 0.6)' if is_dark else '#f5f5f4'};
+    --text-primary: {'#f1f5f9' if is_dark else '#292524'};
+    --text-secondary: {'#a8a29e' if is_dark else '#57534e'};
+    --text-muted: {'#64748b' if is_dark else '#a8a29e'};
+    --border-color: {'rgba(59, 130, 246, 0.15)' if is_dark else '#d6d3d1'};
+    --border-hover: {'rgba(59, 130, 246, 0.3)' if is_dark else '#78716c'};
+    --shadow-card: {'0 4px 20px rgba(0, 0, 0, 0.3)' if is_dark else '0 2px 12px rgba(0, 0, 0, 0.06)'};
+    --gradient-bg: {'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)' if is_dark else 'linear-gradient(135deg, #f5f5f4 0%, #ffffff 50%, #f5f5f4 100%)'};
+    --sidebar-bg: {'rgba(15, 23, 42, 0.92)' if is_dark else 'rgba(255, 255, 255, 0.95)'};
+    --tab-bg: {'rgba(30, 41, 59, 0.6)' if is_dark else '#f0efed'};
     --tab-active-bg: {'rgba(59, 130, 246, 0.15)' if is_dark else 'rgba(59, 130, 246, 0.12)'};
-    --tab-color: {'#94a3b8' if is_dark else '#475569'};
-    --tab-active-color: {'#3b82f6' if is_dark else '#3b82f6'};
-    --chat-msg-bg: {'rgba(30, 41, 59, 0.8)' if is_dark else '#f8faff'};
-    --expander-bg: {'rgba(30, 41, 59, 0.5)' if is_dark else '#f0f4ff'};
-    --slider-bg: {'rgba(59, 130, 246, 0.1)' if is_dark else '#cbd5e1'};
-    --dataframe-bg: {'rgba(30, 41, 59, 0.6)' if is_dark else '#f8faff'};
-    --dataframe-color: {'#f1f5f9' if is_dark else '#1e293b'};
-    --footer-border: {'rgba(59, 130, 246, 0.1)' if is_dark else '#cbd5e1'};
+    --tab-color: {'#a8a29e' if is_dark else '#57534e'};
+    --tab-active-color: {'#78716c' if is_dark else '#78716c'};
+    --chat-msg-bg: {'rgba(30, 41, 59, 0.8)' if is_dark else '#ffffff'};
+    --expander-bg: {'rgba(30, 41, 59, 0.5)' if is_dark else '#f5f5f4'};
+    --slider-bg: {'rgba(59, 130, 246, 0.1)' if is_dark else '#d6d3d1'};
+    --dataframe-bg: {'rgba(30, 41, 59, 0.6)' if is_dark else '#ffffff'};
+    --dataframe-color: {'#f1f5f9' if is_dark else '#292524'};
+    --footer-border: {'rgba(59, 130, 246, 0.1)' if is_dark else '#d6d3d1'};
     --mark-bg: {'rgba(59, 130, 246, 0.3)' if is_dark else 'rgba(59, 130, 246, 0.15)'};
     --mark-color: {'#60a5fa' if is_dark else '#2563eb'};
 }}
@@ -597,12 +597,12 @@ def create_radar_chart(scores_list: list[dict], names: list[str] = None,
         import plotly.graph_objects as go
 
         is_dark = theme == "dark"
-        text_color = '#f1f5f9' if is_dark else '#1e293b'
-        tick_color = '#94a3b8' if is_dark else '#475569'
+        text_color = '#f1f5f9' if is_dark else '#292524'
+        tick_color = '#a8a29e' if is_dark else '#57534e'
 
         categories = ['语义相似度', '时间衰减', '重要性', '图激活', 'BM25关键词']
         keys = ['sim', 'recency', 'importance', 'graph_act', 'bm25']
-        colors = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b']
+        colors = ['#78716c', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b']
 
         fig = go.Figure()
 
@@ -664,7 +664,7 @@ def create_forgetting_curve_chart(tau: float = 14, stability: float = 1.0, recal
             x=days, y=r,
             mode='lines',
             name=f'R值 (τ={tau}, S={s:.2f})',
-            line=dict(color='#3b82f6', width=3),
+            line=dict(color='#78716c', width=3),
             fill='tozeroy',
             fillcolor='rgba(59, 130, 246, 0.1)',
         ))
@@ -689,8 +689,8 @@ def create_forgetting_curve_chart(tau: float = 14, stability: float = 1.0, recal
         )
 
         is_dark = theme == "dark"
-        text_color = '#f1f5f9' if is_dark else '#1e293b'
-        tick_color = '#94a3b8' if is_dark else '#475569'
+        text_color = '#f1f5f9' if is_dark else '#292524'
+        tick_color = '#a8a29e' if is_dark else '#57534e'
         grid_color = 'rgba(59,130,246,0.1)' if is_dark else 'rgba(59,130,246,0.15)'
         plot_bg = 'rgba(17,24,39,0.5)' if is_dark else 'rgba(241,245,249,0.5)'
 
@@ -718,8 +718,8 @@ def create_ablation_heatmap(results: list, theme: str = "dark") -> Optional[obje
             return None
 
         is_dark = theme == "dark"
-        text_color = '#f1f5f9' if is_dark else '#1e293b'
-        tick_color = '#94a3b8' if is_dark else '#475569'
+        text_color = '#f1f5f9' if is_dark else '#292524'
+        tick_color = '#a8a29e' if is_dark else '#57534e'
         plot_bg = 'rgba(17,24,39,0.5)' if is_dark else 'rgba(241,245,249,0.5)'
 
         configs = [m.method_name.replace("ablation_", "") for m in results]
@@ -1227,7 +1227,7 @@ with tab_memory:
                     fig_pie.update_layout(
                         title='层级分布', height=250,
                         paper_bgcolor='rgba(0,0,0,0)',
-                        font=dict(color='#f1f5f9' if _is_dark else '#1e293b'),
+                        font=dict(color='#f1f5f9' if _is_dark else '#292524'),
                         margin=dict(l=20, r=20, t=40, b=20),
                     )
                     st.plotly_chart(fig_pie, use_container_width=True)
@@ -1252,9 +1252,9 @@ with tab_memory:
                         xaxis_title='重要性 (1-10)', yaxis_title='数量',
                         paper_bgcolor='rgba(0,0,0,0)',
                         plot_bgcolor='rgba(17,24,39,0.5)' if _is_dark else 'rgba(241,245,249,0.5)',
-                        font=dict(color='#f1f5f9' if _is_dark else '#1e293b'),
-                        xaxis=dict(tickfont=dict(color='#94a3b8' if _is_dark else '#475569')),
-                        yaxis=dict(tickfont=dict(color='#94a3b8' if _is_dark else '#475569')),
+                        font=dict(color='#f1f5f9' if _is_dark else '#292524'),
+                        xaxis=dict(tickfont=dict(color='#a8a29e' if _is_dark else '#57534e')),
+                        yaxis=dict(tickfont=dict(color='#a8a29e' if _is_dark else '#57534e')),
                         margin=dict(l=40, r=20, t=40, b=30),
                     )
                     st.plotly_chart(fig_hist, use_container_width=True)
@@ -1296,7 +1296,7 @@ with tab_memory:
                         x=dates, y=counts,
                         mode='lines+markers',
                         fill='tozeroy',
-                        line=dict(color='#3b82f6', width=2),
+                        line=dict(color='#78716c', width=2),
                         marker=dict(size=6),
                     ))
                     _t = st.session_state.theme
@@ -1305,9 +1305,9 @@ with tab_memory:
                         title='记忆创建时间线', height=250,
                         paper_bgcolor='rgba(0,0,0,0)',
                         plot_bgcolor='rgba(17,24,39,0.5)' if _is_dark else 'rgba(241,245,249,0.5)',
-                        font=dict(color='#f1f5f9' if _is_dark else '#1e293b'),
-                        xaxis=dict(tickfont=dict(color='#94a3b8' if _is_dark else '#475569')),
-                        yaxis=dict(tickfont=dict(color='#94a3b8' if _is_dark else '#475569'), title='新增记忆数'),
+                        font=dict(color='#f1f5f9' if _is_dark else '#292524'),
+                        xaxis=dict(tickfont=dict(color='#a8a29e' if _is_dark else '#57534e')),
+                        yaxis=dict(tickfont=dict(color='#a8a29e' if _is_dark else '#57534e'), title='新增记忆数'),
                         margin=dict(l=40, r=20, t=40, b=30),
                     )
                     st.plotly_chart(fig_timeline, use_container_width=True)
@@ -1778,7 +1778,7 @@ with tab_eval:
                             metrics.mrr, metrics.ndcg_at_5, metrics.ndcg_at_10,
                         ]
                         fig_bench = go.Figure()
-                        colors = ['#3b82f6', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
+                        colors = ['#78716c', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
                         fig_bench.add_trace(go.Bar(
                             x=metric_names, y=metric_values,
                             marker_color=colors,
@@ -1789,11 +1789,11 @@ with tab_eval:
                         _is_dark = _t == 'dark'
                         fig_bench.update_layout(
                             title='基准测试指标对比',
-                            yaxis=dict(range=[0, 1.0], title='得分', tickfont=dict(color='#94a3b8' if _is_dark else '#475569')),
+                            yaxis=dict(range=[0, 1.0], title='得分', tickfont=dict(color='#a8a29e' if _is_dark else '#57534e')),
                             paper_bgcolor='rgba(0,0,0,0)',
                             plot_bgcolor='rgba(17,24,39,0.5)' if _is_dark else 'rgba(241,245,249,0.5)',
-                            font=dict(color='#f1f5f9' if _is_dark else '#1e293b'),
-                            xaxis=dict(tickfont=dict(color='#94a3b8' if _is_dark else '#475569')),
+                            font=dict(color='#f1f5f9' if _is_dark else '#292524'),
+                            xaxis=dict(tickfont=dict(color='#a8a29e' if _is_dark else '#57534e')),
                         )
                         st.plotly_chart(fig_bench, use_container_width=True)
                     except ImportError:
