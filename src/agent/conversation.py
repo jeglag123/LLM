@@ -254,12 +254,18 @@ class ConversationAgent:
                 # --- ReAct 推理路径 ---
                 react_engine = self._get_react_engine()
 
-                # 构建记忆上下文
+                # 构建记忆上下文（带 token 预算控制）
                 memory_context = ""
                 if retrieved:
                     lines = []
+                    token_est = 0
                     for r in retrieved:
-                        lines.append(f"- [{r.layer}] {r.content} (相关度:{r.final_score:.2f})")
+                        line = f"- [{r.layer}] {r.content} (相关度:{r.final_score:.2f})"
+                        est_tokens = len(r.content) * 0.5 + 20
+                        if token_est + est_tokens > self.memory_token_budget:
+                            break
+                        lines.append(line)
+                        token_est += est_tokens
                     memory_context = "\n".join(lines)
 
                 # 构建对话历史
@@ -302,7 +308,7 @@ class ConversationAgent:
                 self._working_memory = self._working_memory[-self.working_max_turns * 2:]
 
             # Step 5: 记忆写入管线
-            written_ids = await self._async_write_pipeline(user_message, response, conversation_id=conversation_id)
+            written_ids = await self._write_pipeline(user_message, response, conversation_id=conversation_id)
 
             latency_ms = (time.monotonic() - start) * 1000
 
@@ -400,14 +406,18 @@ class ConversationAgent:
         """构建完整的 LLM 提示词（系统 + 记忆 + 历史 + 当前消息）"""
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
-        # 注入检索到的记忆
+        # 注入检索到的记忆（按分数排序，取最高分的）
         if retrieved:
             memory_lines = []
+            token_est = 0
             for i, r in enumerate(retrieved, 1):
-                memory_lines.append(
-                    f"{i}. [{r.layer}] {r.content} "
-                    f"(相关性:{r.final_score:.2f}, 重要度:{r.importance_raw})"
-                )
+                line = f"{i}. [{r.layer}] {r.content} (相关性:{r.final_score:.2f}, 重要度:{r.importance_raw})"
+                # 估算 token 数（中文字符 ≈ 1.5 token，英文字符 ≈ 0.25 token）
+                est_tokens = len(r.content) * 0.5 + 20
+                if token_est + est_tokens > self.memory_token_budget:
+                    break
+                memory_lines.append(line)
+                token_est += est_tokens
             memory_context = "\n".join(memory_lines)
             messages.append({
                 "role": "system",
@@ -423,9 +433,9 @@ class ConversationAgent:
 
         return messages
 
-    async def _async_write_pipeline(self, user_msg: str, response: str, conversation_id: str = "") -> list[str]:
+    async def _write_pipeline(self, user_msg: str, response: str, conversation_id: str = "") -> list[str]:
         """
-        异步写入管线 —— 在后台处理记忆写入
+        写入管线 —— 在回复返回后同步处理记忆写入
 
         流程：
         1. 重要性打分
@@ -434,10 +444,7 @@ class ConversationAgent:
         4. 自动建链（图谱）
         5. 更新被召回记忆的统计信息
 
-        Args:
-            user_msg: 用户消息
-            response: 助手回复
-            conversation_id: 对话 ID（用于记忆隔离）
+        注意：当前为同步等待实现，如需真正异步后台执行，应使用 asyncio.create_task() 包装。
         """
         written_ids = []
         try:

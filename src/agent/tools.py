@@ -407,18 +407,22 @@ class ReminderTool(BaseTool):
 
     name = "set_reminder"
     description = "设置一个提醒。参数：提醒内容和时间描述。"
-    _reminders: list[dict] = []
+
+    def __init__(self):
+        self._reminders: list[dict] = []
+        self._next_id = 1
 
     def execute(self, text: str = "", time: str = "") -> ToolResult:
         if not text.strip():
             return ToolResult(success=False, error="提醒内容不能为空")
 
         reminder = {
-            "id": len(self._reminders) + 1,
+            "id": self._next_id,
             "text": text.strip(),
             "time": time.strip() if time else "稍后",
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
+        self._next_id += 1
         self._reminders.append(reminder)
 
         output = f"✅ 已设置提醒 #{reminder['id']}：{reminder['text']}"

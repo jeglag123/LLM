@@ -907,6 +907,244 @@ class TestReActParser(unittest.TestCase):
 
 
 # =============================================================================
+# 新增测试：ReminderTool（实例隔离、提醒列表）
+# =============================================================================
+
+class TestReminderTool(unittest.TestCase):
+    """ReminderTool 单元测试"""
+
+    def setUp(self):
+        from src.agent.tools import ReminderTool
+        self.tool1 = ReminderTool()
+        self.tool2 = ReminderTool()
+
+    def test_instance_isolation(self):
+        """两个实例共享相同的 _reminders 列表"""
+        self.tool1.execute(text="下午3点开会")
+        # 实例2 应该有自己的独立列表
+        self.assertEqual(len(self.tool2._reminders), 0,
+                         "ReminderTool 实例应隔离")
+
+    def test_reminder_id_increments(self):
+        """提醒 ID 自增"""
+        r1 = self.tool1.execute(text="提醒1")
+        r2 = self.tool1.execute(text="提醒2")
+        self.assertIn("id", r1.data)
+        self.assertEqual(r1.data["id"], 1)
+        self.assertEqual(r2.data["id"], 2)
+
+    def test_empty_text(self):
+        """空文本返回错误"""
+        r = self.tool1.execute(text="")
+        self.assertFalse(r.success)
+
+    def test_list_reminders(self):
+        """列出所有提醒"""
+        self.tool1.execute(text="提醒1")
+        self.tool1.execute(text="提醒2")
+        result = self.tool1.list_reminders()
+        self.assertTrue(result.success)
+        self.assertEqual(len(result.data["reminders"]), 2)
+
+    def test_list_reminders_empty(self):
+        """空列表"""
+        result = self.tool1.list_reminders()
+        self.assertTrue(result.success)
+        self.assertEqual(result.data["reminders"], [])
+
+
+# =============================================================================
+# 新增测试：CalculatorTool 边缘情况
+# =============================================================================
+
+class TestCalculatorToolEdgeCases(unittest.TestCase):
+    """CalculatorTool 边缘情况测试"""
+
+    def setUp(self):
+        from src.agent.tools import CalculatorTool
+        self.tool = CalculatorTool()
+
+    def test_division_by_zero(self):
+        """除以零应返回错误"""
+        r = self.tool.execute("1/0")
+        self.assertFalse(r.success)
+
+    def test_negative_numbers(self):
+        """负数计算"""
+        r = self.tool.execute("-5 + 3")
+        self.assertTrue(r.success)
+        self.assertIn("-2", r.output)
+
+    def test_decimal_numbers(self):
+        """小数计算"""
+        r = self.tool.execute("3.14 * 2")
+        self.assertTrue(r.success)
+        self.assertIn("6.28", r.output)
+
+    def test_unsafe_expression(self):
+        """不安全的表达式应被拒绝"""
+        r = self.tool.execute("__import__('os')")
+        self.assertFalse(r.success)
+
+    def test_unclosed_parenthesis(self):
+        """括号不匹配"""
+        r = self.tool.execute("(2 + 3")
+        self.assertFalse(r.success)
+
+    def test_large_expression(self):
+        """大数计算"""
+        r = self.tool.execute("999999 ** 2")
+        self.assertTrue(r.success)
+        self.assertIn("999998000001", r.output)
+
+
+# =============================================================================
+# 新增测试：WeatherTool 模糊匹配
+# =============================================================================
+
+class TestWeatherTool(unittest.TestCase):
+    """WeatherTool 单元测试"""
+
+    def setUp(self):
+        from src.agent.tools import WeatherTool
+        self.tool = WeatherTool()
+
+    def test_fuzzy_city_match(self):
+        """城市名模糊匹配"""
+        r = self.tool.execute("北京市")
+        self.assertTrue(r.success)
+        self.assertIn("北京", r.output)
+
+    def test_city_substring(self):
+        """城市子串匹配"""
+        r = self.tool.execute("北京")
+        self.assertTrue(r.success)
+        self.assertIn("温度", r.output)
+
+    def test_city_in_content(self):
+        """返回数据包含城市名"""
+        r = self.tool.execute("上海")
+        self.assertIn("上海", r.output)
+
+
+# =============================================================================
+# 新增测试：ReActEngine 模拟 LLM
+# =============================================================================
+
+class TestReActEngine(unittest.IsolatedAsyncioTestCase):
+    """ReActEngine 单元测试（使用模拟 LLM）"""
+
+    def setUp(self):
+        from src.agent.tools import ToolRegistry, CalculatorTool
+        from src.agent.react import ReActEngine
+
+        # 创建模拟 LLM
+        self.mock_llm = AsyncMock()
+        self.mock_llm.chat.return_value = MagicMock(
+            text="Final Answer: 2 + 3 = 5",
+            total_tokens=10,
+        )
+
+        # 创建工具注册中心
+        registry = ToolRegistry()
+        registry.register(CalculatorTool())
+
+        self.engine = ReActEngine(
+            llm_client=self.mock_llm,
+            tool_registry=registry,
+            max_steps=3,
+        )
+
+    async def test_direct_final_answer(self):
+        """LLM 直接返回 Final Answer"""
+        result = await self.engine.run("2+3等于多少")
+        self.assertTrue(result.success)
+        self.assertEqual(result.final_answer, "2 + 3 = 5")
+        self.assertEqual(result.total_steps, 1)
+
+    async def test_no_llm_returns_error(self):
+        """没有 LLM 时返回错误"""
+        from src.agent.react import ReActEngine
+        engine = ReActEngine()
+        result = await engine.run("测试")
+        self.assertFalse(result.success)
+        self.assertIn("未初始化", result.final_answer)
+
+    async def test_format_trace_empty(self):
+        """空结果的追踪"""
+        from src.agent.react import ReActResult
+        result = ReActResult()
+        trace = self.engine.format_trace(result)
+        self.assertEqual(trace, "无推理过程")
+
+    def test_infer_params_known_tool(self):
+        """已知工具的参数推断"""
+        from src.agent.react import ReActEngine
+        # 使用私有方法测试
+        params = self.engine._infer_params("calculator", "2+3")
+        self.assertEqual(params, {"expression": "2+3"})
+
+    def test_infer_params_unknown_tool(self):
+        """未知工具的参数推断"""
+        params = self.engine._infer_params("unknown_tool", "test")
+        self.assertEqual(params, {"text": "test"})
+
+    def test_infer_params_weather(self):
+        """天气工具参数推断"""
+        params = self.engine._infer_params("get_weather", "北京")
+        self.assertEqual(params, {"city": "北京"})
+
+
+# =============================================================================
+# 新增测试：ReActEngine 工具执行
+# =============================================================================
+
+class TestReActEngineToolExecution(unittest.TestCase):
+    """ReActEngine 工具执行测试"""
+
+    def setUp(self):
+        from src.agent.tools import ToolRegistry, CalculatorTool, WeatherTool, ReminderTool
+        from src.agent.react import ReActEngine
+
+        self.registry = ToolRegistry()
+        self.registry.register(CalculatorTool())
+        self.registry.register(WeatherTool())
+        self.registry.register(ReminderTool())
+
+        self.engine = ReActEngine(tool_registry=self.registry)
+
+    def test_execute_calculator(self):
+        """执行计算器工具"""
+        result = self.engine._execute_tool("calculator", '{"expression": "2+3"}')
+        self.assertTrue(result.success)
+        self.assertIn("5", result.output)
+
+    def test_execute_calculator_simple_text(self):
+        """执行计算器工具（纯文本参数）"""
+        result = self.engine._execute_tool("calculator", "2+3")
+        self.assertTrue(result.success)
+        self.assertIn("5", result.output)
+
+    def test_execute_weather_json(self):
+        """执行天气工具（JSON参数）"""
+        result = self.engine._execute_tool("get_weather", '{"city": "北京"}')
+        self.assertTrue(result.success)
+        self.assertIn("北京", result.output)
+
+    def test_execute_unknown_tool(self):
+        """执行未知工具返回错误"""
+        result = self.engine._execute_tool("nonexistent", "arg")
+        self.assertFalse(result.success)
+        self.assertIn("未知工具", result.error)
+
+    def test_execute_reminder(self):
+        """执行提醒工具"""
+        result = self.engine._execute_tool("set_reminder", '{"text": "测试提醒"}')
+        self.assertTrue(result.success)
+        self.assertIn("提醒", result.output)
+
+
+# =============================================================================
 # 运行入口
 # =============================================================================
 

@@ -546,6 +546,24 @@ section[data-testid="stSidebar"] .stButton button:hover {{
     0% {{ background-position: 200% 0; }}
     100% {{ background-position: -200% 0; }}
 }}
+
+@keyframes fade-in {{
+    from {{ opacity: 0; transform: translateY(8px); }}
+    to {{ opacity: 1; transform: translateY(0); }}
+}}
+
+@keyframes pulse-dot {{
+    0%, 80%, 100% {{ transform: scale(0.6); opacity: 0.4; }}
+    40% {{ transform: scale(1.0); opacity: 1.0; }}
+}}
+
+.stChatMessage {{ animation: fade-in 0.3s ease-out; }}
+
+.thinking-dots {{ display: inline-flex; gap: 4px; align-items: center; }}
+.thinking-dots span {{ display: inline-block; width: 6px; height: 6px; background: var(--primary); border-radius: 50%; animation: pulse-dot 1.4s ease-in-out infinite; }}
+.thinking-dots span:nth-child(2) {{ animation-delay: 0.2s; }}
+.thinking-dots span:nth-child(3) {{ animation-delay: 0.4s; }}
+
 .skeleton {{ background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%); background-size: 200% 100%; animation: skeleton-loading 1.5s ease-in-out infinite; border-radius: 8px; height: 20px; margin: 8px 0; }}
 .skeleton-card {{ background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%); background-size: 200% 100%; animation: skeleton-loading 1.5s ease-in-out infinite; border-radius: 12px; height: 80px; margin: 8px 0; border: 1px solid var(--border-color); }}
 
@@ -1187,12 +1205,34 @@ with st.sidebar:
 
 st.markdown('<div class="main-header">🧠 Agent Memory System</div>', unsafe_allow_html=True)
 st.markdown('<div class="sub-header">面向长期交互的 LLM 智能体记忆系统 — 交互式演示</div>', unsafe_allow_html=True)
-st.markdown("""
-<div style="font-size:0.82rem;color:var(--text-secondary);text-align:center;padding:6px 12px;margin-bottom:16px;border:1px solid var(--border-color);border-radius:8px;max-width:800px;margin-left:auto;margin-right:auto;">
-<strong>系统架构</strong>：💬 对话 → 🧠 记忆（ChromaDB + 图谱） → 🔍 五信号检索 → 🤖 LLM 回复<br>
-<strong>核心功能</strong>：AI 能记住你之前说过的话，在后续对话中自然引用，无需重复
-</div>
-""", unsafe_allow_html=True)
+
+# 系统状态仪表盘（仅在初始化后显示）
+if st.session_state.initialized and st.session_state.agent:
+    try:
+        stats = st.session_state.agent.get_memory_stats()
+        ep_count = stats["store_counts"].get("episodic", 0)
+        sem_count = stats["store_counts"].get("semantic", 0)
+        node_count = stats["graph_stats"].get("node_count", 0)
+        edge_count = stats["graph_stats"].get("edge_count", 0)
+        total_mem = ep_count + sem_count
+
+        col_s1, col_s2, col_s3, col_s4, col_s5 = st.columns(5)
+        col_s1.metric("💬 情景记忆", ep_count, help="每次对话自动保存的情景记忆")
+        col_s2.metric("🧠 语义记忆", sem_count, help="经蒸馏提取的长期语义知识")
+        col_s3.metric("🕸️ 图谱节点", node_count, help="记忆图谱中的节点数")
+        col_s4.metric("🔗 图谱边", edge_count, help="记忆之间的关联边数")
+        col_s5.metric("📊 总记忆", total_mem, help="系统存储的总记忆条目数")
+
+        # 记忆健康度进度条
+        health_pct = min(100, int(total_mem / 50 * 100)) if total_mem > 0 else 0
+        st.markdown(f"""
+        <div style="font-size:0.75rem;color:var(--text-secondary);margin:-8px 0 12px 0;text-align:center;">
+        记忆健康度 <span style="font-weight:600;color:var(--primary);">{'🟢' if health_pct < 80 else '🟡' if health_pct < 95 else '🔴'} {health_pct}%</span>
+        — 系统运行正常，共 {len(st.session_state.conversations)} 个会话
+        </div>
+        """, unsafe_allow_html=True)
+    except Exception:
+        pass  # 静默失败，不影响主界面
 
 tab_chat, tab_memory, tab_search, tab_graph, tab_eval = st.tabs([
     "💬 对话", "🧠 记忆库", "🔍 检索", "🕸️ 图谱", "📊 评测"
@@ -1258,6 +1298,21 @@ with tab_chat:
             st.info("👈 请在侧边栏点击「🔄 初始化系统」手动重试")
         else:
             st.info("👈 请在侧边栏点击「🔄 初始化系统」开始使用")
+
+        # 对话示例提示
+        st.markdown("""
+        <div style="margin-top:16px;padding:12px 16px;border:1px dashed var(--border-color);border-radius:10px;max-width:600px;margin-left:auto;margin-right:auto;">
+            <div style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:8px;text-align:center;">
+            💡 初始化后，试着聊这些话题来体验记忆系统：
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;">
+                <span style="background:var(--card-bg);padding:4px 12px;border-radius:12px;font-size:0.8rem;border:1px solid var(--border-color);">🎯 我的目标是考上211研究生</span>
+                <span style="background:var(--card-bg);padding:4px 12px;border-radius:12px;font-size:0.8rem;border:1px solid var(--border-color);">📚 我每天背50个单词</span>
+                <span style="background:var(--card-bg);padding:4px 12px;border-radius:12px;font-size:0.8rem;border:1px solid var(--border-color);">🔢 计算 256*64 等于多少</span>
+                <span style="background:var(--card-bg);padding:4px 12px;border-radius:12px;font-size:0.8rem;border:1px solid var(--border-color);">🌤 北京天气怎么样</span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
     else:
         # 系统已初始化，显示正常的对话界面（无横幅）
         pass
@@ -1783,7 +1838,6 @@ with tab_graph:
                 entry = store.get(nid)
                 if entry and conv_tag in entry.tags:
                     nodes.append(nid)
-            nodes = all_nodes
 
         # 统计信息（仅当前对话）
         filtered_stats = {

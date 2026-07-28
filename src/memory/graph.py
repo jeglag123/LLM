@@ -111,18 +111,23 @@ class MemoryGraph:
             return []
 
         neighbors = []
+        seen = set()
         for _, target, data in self.G.edges(memory_id, data=True):
             rel = data.get("relation", self.EDGE_RELATED)
             w = data.get("weight", 1.0)
             if relation_type is None or rel == relation_type:
-                neighbors.append((target, rel, w))
+                if target not in seen:
+                    neighbors.append((target, rel, w))
+                    seen.add(target)
 
         # 同时获取入边邻居
         for source, _, data in self.G.in_edges(memory_id, data=True):
             rel = data.get("relation", self.EDGE_RELATED)
             w = data.get("weight", 1.0)
             if relation_type is None or rel == relation_type:
-                neighbors.append((source, f"in:{rel}", w))
+                if source not in seen:
+                    neighbors.append((source, f"in:{rel}", w))
+                    seen.add(source)
 
         return neighbors
 
@@ -177,10 +182,20 @@ class MemoryGraph:
             for _ in range(level_size):
                 current, current_act = queue.popleft()
 
+                # 遍历出边
                 for _, neighbor, edge_data in self.G.edges(current, data=True):
                     if neighbor in visited:
                         continue
+                    visited.add(neighbor)
+                    edge_weight = edge_data.get("weight", 1.0)
+                    new_activation = current_act * decay * edge_weight
+                    activations[neighbor] = round(new_activation, 6)
+                    queue.append((neighbor, new_activation))
 
+                # 遍历入边（双向传播）
+                for neighbor, _, edge_data in self.G.in_edges(current, data=True):
+                    if neighbor in visited:
+                        continue
                     visited.add(neighbor)
                     edge_weight = edge_data.get("weight", 1.0)
                     new_activation = current_act * decay * edge_weight

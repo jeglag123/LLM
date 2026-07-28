@@ -47,7 +47,7 @@ class MemoryEntry:
 
     def __post_init__(self):
         if not self.id:
-            self.id = str(uuid.uuid4())[:8]
+            self.id = str(uuid.uuid4())[:12]
         if not self.timestamp:
             self.timestamp = datetime.now(timezone.utc).isoformat()
         if not self.last_recalled:
@@ -367,7 +367,7 @@ class MemoryStore:
                 for i, mid in enumerate(result.get('ids', [])):
                     meta = result['metadatas'][i] if i < len(result.get('metadatas', [])) else {}
                     tags_str = meta.get('tags', '')
-                    if tag in tags_str:
+                    if tag in tags_str.split('|'):
                         ids_to_delete.append(mid)
                 if ids_to_delete:
                     coll.delete(ids=ids_to_delete)
@@ -398,7 +398,7 @@ class MemoryStore:
             try:
                 entry = MemoryEntry.from_dict(item)
                 import uuid
-                entry.id = str(uuid.uuid4())[:8]
+                entry.id = str(uuid.uuid4())[:12]
                 entry.status = "active"
                 self.add(entry)
                 count += 1

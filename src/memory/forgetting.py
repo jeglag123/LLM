@@ -153,6 +153,13 @@ class ForgettingMechanism:
         """
         为一条记忆条目一次性计算所有遗忘相关指标
 
+        Args:
+            timestamp: 记忆创建时间（ISO 格式），用于计算创建距今时间
+            last_recalled: 最后回忆时间（ISO 格式），用于计算 delta_days
+            current_stability: 当前稳定性 S 值
+            recall_count: 回忆次数
+            initial_stability: 初始稳定性（默认 1.0）
+
         Returns:
             包含 R 值、新 S 值、是否应归档等信息的字典
         """
@@ -165,6 +172,9 @@ class ForgettingMechanism:
             t_created = now
             t_last = now
 
+        # 从创建至今的天数（用于长期统计分析）
+        age_days = (now - t_created).total_seconds() / 86400.0
+        # 从最后回忆至今的天数（用于遗忘曲线计算）
         delta_days = (now - t_last).total_seconds() / 86400.0
 
         r = self.compute_retrievability(delta_days, current_stability)
