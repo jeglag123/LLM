@@ -33,7 +33,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 #!/usr/bin/env python
 """
-🔌 LLM 连通性 + 记忆系统集成测试
+LLM 连通性 + 记忆系统集成测试
 
 用途：
   - 验证华为云 API Key 和 LLM 配置
@@ -280,7 +280,7 @@ def main():
     FAIL = 0
 
     print("=" * 60)
-    print("🧪 Agent Memory System — 集成测试")
+    print("[Agent Memory System] 集成测试")
     print("=" * 60)
 
     check_env()
@@ -294,11 +294,11 @@ def main():
     # 总结
     print("\n" + "=" * 60)
     total = PASS + FAIL
-    print(f"📊 测试总结: {PASS}/{total} 通过, {FAIL}/{total} 失败")
+    print(f"测试总结: {PASS}/{total} 通过, {FAIL}/{total} 失败")
     if FAIL == 0:
-        print("🎉 全部测试通过！")
+        print("[OK] 全部测试通过！")
     else:
-        print(f"⚠️ 有 {FAIL} 个测试失败，请检查")
+        print(f"[WARN] 有 {FAIL} 个测试失败，请检查")
     print("=" * 60)
 
     return 0 if FAIL == 0 else 1

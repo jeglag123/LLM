@@ -35,7 +35,7 @@ def run_evaluation(dataset: str = "builtin", run_ablation: bool = False):
         run_ablation: 是否同时运行消融实验
     """
     print("=" * 60)
-    print("📊 Agent Memory System — 评测运行器")
+    print("[Agent Memory System] 评测运行器")
     print("=" * 60)
     
     # 初始化组件
@@ -101,7 +101,7 @@ def run_evaluation(dataset: str = "builtin", run_ablation: bool = False):
     print(f"   结果已保存到: {output_dir}/")
     
     print("\n" + "=" * 60)
-    print("✅ 评测完成！")
+    print("[OK] 评测完成！")
     print("=" * 60)
     
     return metrics
