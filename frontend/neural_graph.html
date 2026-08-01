@@ -16,8 +16,8 @@
   }
 
   body.light {
-    background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 50%, #f8f9fa 100%);
-    color: #1a1a1a;
+    background: linear-gradient(135deg, #f7f5f2 0%, #faf8f5 50%, #f7f5f2 100%);
+    color: #2d2a24;
   }
 
   #graph-container {
@@ -46,7 +46,7 @@
     stroke-width: 0.5;
   }
   body.light .grid-line {
-    stroke: rgba(99, 102, 241, 0.08);
+    stroke: rgba(99, 102, 241, 0.06);
   }
 
   /* 节点样式 */
@@ -68,6 +68,9 @@
     text-anchor: middle;
     dominant-baseline: central;
     font-weight: 500;
+  }
+  body.light .node-label {
+    fill: #2d2a24;
   }
 
   /* 连接线样式 */
@@ -113,8 +116,8 @@
   }
   body.light #detail-panel {
     background: rgba(255, 255, 255, 0.95);
-    border-color: rgba(99, 102, 241, 0.25);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    border-color: rgba(99, 102, 241, 0.2);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
   }
 
   #detail-panel h3 {
@@ -149,7 +152,7 @@
     margin-top: 2px;
   }
   body.light #detail-panel .field-value {
-    color: #1a1a1a;
+    color: #2d2a24;
   }
 
   #detail-panel .close-btn {
@@ -194,8 +197,8 @@
     z-index: 50;
   }
   body.light #stats-bar {
-    background: rgba(255, 255, 255, 0.9);
-    border-color: rgba(99, 102, 241, 0.2);
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(99, 102, 241, 0.15);
   }
 
   #stats-bar .stat-item {
@@ -205,7 +208,7 @@
   }
 
   #stats-bar .stat-label { color: #9ca3af; }
-  body.light #stats-bar .stat-label { color: #888888; }
+  body.light #stats-bar .stat-label { color: #6b6560; }
   #stats-bar .stat-value { color: #6366f1; font-weight: 600; }
 
   /* 控制提示 */
@@ -225,8 +228,8 @@
   }
   body.light #controls-hint {
     background: rgba(255, 255, 255, 0.85);
-    border-color: rgba(99, 102, 241, 0.2);
-    color: #888888;
+    border-color: rgba(99, 102, 241, 0.15);
+    color: #6b6560;
   }
 
   #controls-hint kbd {
@@ -294,7 +297,7 @@
   }
   body.light #legend {
     background: rgba(255, 255, 255, 0.85);
-    border-color: rgba(99, 102, 241, 0.2);
+    border-color: rgba(99, 102, 241, 0.15);
   }
 
   #legend .legend-item {
@@ -311,13 +314,13 @@
     flex-shrink: 0;
   }
   body.light #legend .legend-item {
-    color: #1a1a1a;
+    color: #2d2a24;
   }
   body.light #legend > div:first-child {
-    color: #555555 !important;
+    color: #6b6560 !important;
   }
   body.light #legend > div:nth-child(6) {
-    color: #555555 !important;
+    color: #6b6560 !important;
   }
 </style>
 </head>
@@ -368,8 +371,8 @@ const THEME = '__THEME__';
 // 应用主题
 if (THEME === 'light') {
   document.body.classList.add('light');
-  document.body.style.background = 'linear-gradient(135deg, #f8f9fa 0%, #ffffff 50%, #f8f9fa 100%)';
-  document.body.style.color = '#1a1a1a';
+  document.body.style.background = 'linear-gradient(135deg, #f7f5f2 0%, #faf8f5 50%, #f7f5f2 100%)';
+  document.body.style.color = '#2d2a24';
 } else {
   document.body.classList.remove('light');
   document.body.style.background = 'linear-gradient(135deg, #0c0a09 0%, #1c1917 50%, #0c0a09 100%)';

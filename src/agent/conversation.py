@@ -686,3 +686,55 @@ class ConversationAgent:
                 logger.info(f"工作记忆已加载: {len(self._working_memory)} 条")
         except Exception as e:
             logger.warning(f"工作记忆加载失败: {e}")
+
+    def rebuild_graph_from_store(self) -> int:
+        """从 ChromaDB 中已有的记忆重建图谱
+
+        遍历所有记忆，为每条记忆创建图谱节点，
+        并基于时间顺序和关键词相似度建立关联边。
+
+        Returns:
+            int: 重建的节点数
+        """
+        try:
+            store = self._get_store()
+            graph = self._get_graph()
+            all_memories = store.get_all_active()
+
+            if not all_memories:
+                logger.info("无记忆可重建图谱")
+                return 0
+
+            # 按时间排序
+            sorted_memories = sorted(all_memories, key=lambda m: m.timestamp)
+
+            for entry in sorted_memories:
+                graph.add_node(entry.id, {
+                    "content": entry.content[:40],
+                    "conversation_id": next((t for t in entry.tags if t.startswith("conv:")), "unknown"),
+                })
+
+            # 基于时间相邻和关键词重叠建边
+            from difflib import SequenceMatcher
+            for i in range(len(sorted_memories)):
+                for j in range(i + 1, len(sorted_memories)):
+                    m1, m2 = sorted_memories[i], sorted_memories[j]
+                    # 检查关键词重叠
+                    kw_overlap = set(m1.keywords or []) & set(m2.keywords or [])
+                    if kw_overlap:
+                        similarity = len(kw_overlap) / max(len(set(m1.keywords or []) | set(m2.keywords or [])), 1)
+                        graph.add_link(m1.id, m2.id, graph.EDGE_RELATED, weight=float(similarity))
+                    # 检查内容相似度（较短文本）
+                    elif len(m1.content) > 10 and len(m2.content) > 10:
+                        ratio = SequenceMatcher(None, m1.content[:100], m2.content[:100]).ratio()
+                        if ratio > 0.3:
+                            graph.add_link(m1.id, m2.id, graph.EDGE_RELATED, weight=float(ratio))
+
+            self._save_graph()
+            node_count = graph.G.number_of_nodes()
+            edge_count = graph.G.number_of_edges()
+            logger.info(f"图谱重建完成: {node_count} 节点, {edge_count} 边")
+            return node_count
+        except Exception as e:
+            logger.warning(f"图谱重建失败: {e}")
+            return 0

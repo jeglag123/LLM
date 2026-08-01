@@ -94,45 +94,48 @@ st.markdown(f"""
     --accent-rose: #f43f5e;
     --accent-cyan: #06b6d4;
 
-    /* 当前主题色 */
-    --bg-primary: {'#0c0a09' if is_dark else '#f8f9fa'};
-    --bg-secondary: {'#1c1917' if is_dark else '#eef0f2'};
+    /* ================================================================
+       主题色 — 深色模式保持冷峻科技感，亮色模式采用暖调自然风格
+       亮色参考：Notion / Linear / Vercel 的暖白系配色
+       ================================================================ */
+    --bg-primary: {'#0c0a09' if is_dark else '#f7f5f2'};
+    --bg-secondary: {'#1c1917' if is_dark else '#eeebe6'};
     --bg-card: {'#1c1917' if is_dark else '#ffffff'};
-    --bg-card-hover: {'#292524' if is_dark else '#f0f1f3'};
-    --bg-glass: {'rgba(28, 25, 23, 0.88)' if is_dark else 'rgba(255, 255, 255, 0.95)'};
-    --bg-input: {'rgba(41, 37, 36, 0.8)' if is_dark else '#e4e6e9'};
-    --bg-metric: {'rgba(28, 25, 23, 0.6)' if is_dark else '#f8f9fa'};
-    --bg-tab: {'rgba(41, 37, 36, 0.6)' if is_dark else '#eef0f2'};
-    --bg-tab-active: {'rgba(99, 102, 241, 0.12)' if is_dark else 'rgba(99, 102, 241, 0.10)'};
+    --bg-card-hover: {'#292524' if is_dark else '#f4f2ee'};
+    --bg-glass: {'rgba(28, 25, 23, 0.88)' if is_dark else 'rgba(255, 255, 255, 0.85)'};
+    --bg-input: {'rgba(41, 37, 36, 0.8)' if is_dark else '#f0ece6'};
+    --bg-metric: {'rgba(28, 25, 23, 0.6)' if is_dark else '#faf8f5'};
+    --bg-tab: {'rgba(41, 37, 36, 0.6)' if is_dark else '#f0ece6'};
+    --bg-tab-active: {'rgba(99, 102, 241, 0.12)' if is_dark else 'rgba(99, 102, 241, 0.08)'};
 
-    /* 文字色 — 暖调灰，保证可读性 */
-    --text-primary: {'#fafaf9' if is_dark else '#1a1a1a'};
-    --text-secondary: {'#a8a29e' if is_dark else '#555555'};
-    --text-muted: {'#78716c' if is_dark else '#666666'};
+    /* 文字色 — 深色暖白/亮色暖黑，保证可读性 */
+    --text-primary: {'#fafaf9' if is_dark else '#2d2a24'};
+    --text-secondary: {'#a8a29e' if is_dark else '#6b6560'};
+    --text-muted: {'#78716c' if is_dark else '#9a9490'};
     --text-on-primary: #ffffff;
 
-    /* 边框 & 阴影 */
-    --border-color: {'rgba(255, 255, 255, 0.08)' if is_dark else 'rgba(0, 0, 0, 0.12)'};
-    --border-hover: {'rgba(255, 255, 255, 0.15)' if is_dark else 'rgba(0, 0, 0, 0.20)'};
-    --border-glow: {'rgba(99, 102, 241, 0.4)' if is_dark else 'rgba(99, 102, 241, 0.35)'};
-    --shadow-sm: {'0 1px 2px rgba(0,0,0,0.3)' if is_dark else '0 1px 3px rgba(0,0,0,0.08)'};
-    --shadow-md: {'0 4px 16px rgba(0,0,0,0.3)' if is_dark else '0 4px 16px rgba(0,0,0,0.10)'};
-    --shadow-lg: {'0 8px 32px rgba(0,0,0,0.4)' if is_dark else '0 8px 24px rgba(0,0,0,0.12)'};
+    /* 边框 & 阴影 — 亮色使用温暖半透明边框 */
+    --border-color: {'rgba(255, 255, 255, 0.08)' if is_dark else 'rgba(0, 0, 0, 0.08)'};
+    --border-hover: {'rgba(255, 255, 255, 0.15)' if is_dark else 'rgba(99, 102, 241, 0.20)'};
+    --border-glow: {'rgba(99, 102, 241, 0.4)' if is_dark else 'rgba(99, 102, 241, 0.30)'};
+    --shadow-sm: {'0 1px 2px rgba(0,0,0,0.3)' if is_dark else '0 1px 3px rgba(0,0,0,0.06)'};
+    --shadow-md: {'0 4px 16px rgba(0,0,0,0.3)' if is_dark else '0 4px 16px rgba(0,0,0,0.06)'};
+    --shadow-lg: {'0 8px 32px rgba(0,0,0,0.4)' if is_dark else '0 8px 24px rgba(0,0,0,0.08)'};
 
     /* 渐变 */
-    --gradient-bg: {'linear-gradient(160deg, #0c0a09 0%, #1c1917 50%, #0c0a09 100%)' if is_dark else 'linear-gradient(160deg, #f8f9fa 0%, #ffffff 50%, #f8f9fa 100%)'};
+    --gradient-bg: {'linear-gradient(160deg, #0c0a09 0%, #1c1917 50%, #0c0a09 100%)' if is_dark else 'linear-gradient(160deg, #f7f5f2 0%, #faf8f5 50%, #f7f5f2 100%)'};
     --gradient-primary: linear-gradient(135deg, #6366f1, #8b5cf6);
     --gradient-accent: linear-gradient(135deg, #f59e0b, #f97316);
 
     /* 组件色 */
     --chat-msg-bg: {'rgba(28, 25, 23, 0.8)' if is_dark else '#ffffff'};
-    --chat-msg-border: {'rgba(255, 255, 255, 0.08)' if is_dark else 'rgba(99, 102, 241, 0.15)'};
-    --expander-bg: {'rgba(41, 37, 36, 0.5)' if is_dark else '#f0f1f3'};
+    --chat-msg-border: {'rgba(255, 255, 255, 0.08)' if is_dark else 'rgba(99, 102, 241, 0.12)'};
+    --expander-bg: {'rgba(41, 37, 36, 0.5)' if is_dark else '#f4f2ee'};
     --dataframe-bg: {'rgba(28, 25, 23, 0.6)' if is_dark else '#ffffff'};
-    --mark-bg: {'rgba(99, 102, 241, 0.25)' if is_dark else 'rgba(99, 102, 241, 0.12)'};
+    --mark-bg: {'rgba(99, 102, 241, 0.25)' if is_dark else 'rgba(99, 102, 241, 0.10)'};
     --mark-color: {'#818cf8' if is_dark else '#4f46e5'};
-    --scrollbar-bg: {'rgba(255,255,255,0.06)' if is_dark else 'rgba(0,0,0,0.06)'};
-    --scrollbar-thumb: {'rgba(255,255,255,0.12)' if is_dark else 'rgba(0,0,0,0.12)'};
+    --scrollbar-bg: {'rgba(255,255,255,0.06)' if is_dark else 'rgba(0,0,0,0.04)'};
+    --scrollbar-thumb: {'rgba(255,255,255,0.12)' if is_dark else 'rgba(0,0,0,0.10)'};
 }}
 
 /* ===== 全局基础样式 ===== */
@@ -176,13 +179,13 @@ section[data-testid="stSidebar"] .stButton button:hover {{
     box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4) !important;
 }}
 section[data-testid="stSidebar"] .stButton button[kind="secondary"] {{
-    background: {'rgba(255,255,255,0.1)' if is_dark else 'rgba(99,102,241,0.08)'} !important;
-    border: 1px solid {'rgba(255,255,255,0.15)' if is_dark else 'rgba(99,102,241,0.25)'} !important;
+    background: {'rgba(255,255,255,0.1)' if is_dark else 'rgba(99,102,241,0.06)'} !important;
+    border: 1px solid {'rgba(255,255,255,0.15)' if is_dark else 'rgba(99,102,241,0.18)'} !important;
     color: {'#e2e8f0' if is_dark else '#4f46e5'} !important;
     box-shadow: none !important;
 }}
 section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover {{
-    background: {'rgba(255,255,255,0.15)' if is_dark else 'rgba(99,102,241,0.15)'} !important;
+    background: {'rgba(255,255,255,0.15)' if is_dark else 'rgba(99,102,241,0.12)'} !important;
     border-color: #6366f1 !important;
     color: {'#ffffff' if is_dark else '#4338ca'} !important;
 }}
@@ -219,13 +222,13 @@ section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover {{
 
 /* ===== 聊天区域 ===== */
 [data-testid="stChatInput"] {{
-    background: {'rgba(28, 25, 23, 0.8)' if is_dark else '#ffffff'} !important;
-    border: 1px solid {'rgba(255,255,255,0.08)' if is_dark else 'rgba(99,102,241,0.2)'} !important;
+    background: {'rgba(28, 25, 23, 0.8)' if is_dark else '#f7f5f2'} !important;
+    border: 1px solid {'rgba(255,255,255,0.08)' if is_dark else 'rgba(0,0,0,0.08)'} !important;
     border-radius: 14px !important;
     padding: 4px 6px !important;
     backdrop-filter: blur(16px) !important;
     transition: all 0.3s ease !important;
-    box-shadow: {'0 1px 2px rgba(0,0,0,0.3)' if is_dark else '0 1px 4px rgba(0,0,0,0.06)'} !important;
+    box-shadow: {'0 1px 2px rgba(0,0,0,0.3)' if is_dark else '0 1px 4px rgba(0,0,0,0.04)'} !important;
 }}
 [data-testid="stChatInput"]:focus-within {{
     border-color: var(--primary) !important;
@@ -353,6 +356,7 @@ section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover {{
     border: 1px solid var(--border-color) !important;
     border-radius: 10px !important;
     color: var(--text-primary) !important;
+    {'box-shadow: 0 1px 2px rgba(0,0,0,0.04);' if not is_dark else ''}
 }}
 .stSelectbox > div > div > div {{
     color: var(--text-primary) !important;
@@ -366,11 +370,11 @@ section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover {{
 }}
 /* 下拉菜单选项文字 */
 .stSelectbox [data-baseweb="select"] ul li {{
-    color: {'#e2e8f0' if is_dark else '#1a1a1a'} !important;
+    color: {'#e2e8f0' if is_dark else '#2d2a24'} !important;
     background: {'rgba(28,25,23,0.95)' if is_dark else '#ffffff'} !important;
 }}
 .stSelectbox [data-baseweb="select"] ul li:hover {{
-    background: {'rgba(99,102,241,0.2)' if is_dark else 'rgba(99,102,241,0.08)'} !important;
+    background: {'rgba(99,102,241,0.2)' if is_dark else 'rgba(99,102,241,0.06)'} !important;
 }}
 /* 多选搜索框 */
 .stMultiSelect > div > div {{
@@ -380,6 +384,11 @@ section[data-testid="stSidebar"] .stButton button[kind="secondary"]:hover {{
 }}
 .stMultiSelect span {{
     color: var(--text-primary) !important;
+}}
+/* 多选标签 */
+.stMultiSelect [data-baseweb="tag"] {{
+    background: {'rgba(99,102,241,0.2)' if is_dark else 'rgba(99,102,241,0.08)'} !important;
+    color: {'#e2e8f0' if is_dark else '#4f46e5'} !important;
 }}
 
 /* ===== Expander ===== */
@@ -653,6 +662,46 @@ mark {{ background: var(--mark-bg); color: var(--mark-color); padding: 1px 5px; 
 /* ===== 页脚 ===== */
 .footer {{ text-align: center; color: var(--text-muted); font-size: 0.8rem; padding: 24px 0; border-top: 1px solid var(--border-color); margin-top: 24px; }}
 
+/* ===== 整体的精致感提升 ===== */
+/* 卡片更圆润的阴影和呼吸感 */
+.stTabs [data-baseweb="tab-list"] {{
+    background: var(--bg-tab) !important;
+    backdrop-filter: blur(8px) !important;
+}}
+/* 指标卡片更精致 */
+[data-testid="stMetricContainer"] {{
+    position: relative;
+    overflow: hidden;
+}}
+[data-testid="stMetricContainer"]::after {{
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--gradient-primary);
+    opacity: 0.6;
+}}
+/* 对话框更自然 */
+.stChatMessage {{
+    position: relative;
+}}
+.stChatMessage::before {{
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px;
+    height: 100%;
+    border-radius: 12px 0 0 12px;
+}}
+.stChatMessage[data-testid="stChatMessage"]:nth-child(odd)::before {{
+    background: var(--gradient-primary);
+    opacity: 0.3;
+}}
+@media (max-width: 768px) {{
+    .main .block-container {{ padding: 1rem 0.5rem !important; }}
+    .main-header {{ font-size: 1.5rem !important; }}
+}}
+
 /* ===== 亮色主题全面修复 ===== */
 /* 所有 info/warning/error/success 消息 */
 .stAlert, .stInfo, .stWarning, .stError, .stSuccess {{
@@ -717,20 +766,20 @@ section[data-testid="stSidebar"] label,
 .stMarkdown p,
 .stMarkdown span,
 .stMarkdown div:not(.stButton):not(.stChatMessage) {
-    color: #1a1a1a !important;
+    color: #2d2a24 !important;
 }
 /* 输入框内文字 */
 .stTextInput input,
 .stTextArea textarea,
 .stSelectbox input,
 .stSelectbox div[data-baseweb="select"] > div {
-    color: #1a1a1a !important;
-    background: #e4e6e9 !important;
+    color: #2d2a24 !important;
+    background: #f0ece6 !important;
 }
 /* 占位符 */
 .stTextInput input::placeholder,
 .stTextArea textarea::placeholder {
-    color: #888888 !important;
+    color: #9a9490 !important;
 }
 /* 按钮文字保持白色 */
 .stButton button, .stButton button * {
@@ -741,7 +790,20 @@ section[data-testid="stSidebar"] label,
 }
 /* Chat消息文字 */
 .stChatMessage p, .stChatMessage span {
-    color: #1a1a1a !important;
+    color: #2d2a24 !important;
+}
+/* 选择框、下拉菜单 — 亮色暖白 */
+.stSelectbox [data-baseweb="select"] ul li {
+    color: #2d2a24 !important;
+    background: #ffffff !important;
+}
+.stSelectbox [data-baseweb="select"] ul li:hover {
+    background: rgba(99,102,241,0.06) !important;
+}
+/* 进度条、指标卡片 — 亮色适配 */
+[data-testid="stMetricValue"] {
+    font-size: 1.8rem !important;
+    font-weight: 700 !important;
 }
 ''' if not is_dark else ''}
 </style>
@@ -803,6 +865,13 @@ def _ensure_agent():
             st.session_state.agent = agent
             st.session_state.initialized = True
             st.session_state.auto_init_done = True
+
+            # 检查图谱是否需要重建
+            if stats['graph_stats'].get('node_count', 0) == 0 and stats['store_counts'].get('episodic', 0) > 0:
+                rebuild_count = agent.rebuild_graph_from_store()
+                stats = agent.get_memory_stats()
+                st.write(f"🕸️ 从 {stats['store_counts'].get('episodic', 0)} 条记忆重建图谱: {rebuild_count} 节点")
+
             status.update(label="✅ 系统初始化成功", state="complete")
             st.write(f"已加载 {stats['store_counts'].get('episodic', 0)} 条情景记忆, "
                      f"{stats['store_counts'].get('semantic', 0)} 条语义记忆, "
@@ -1129,7 +1198,8 @@ def render_neural_graph(graph, store, activations: dict = None, filter_nodes: li
         html_content = html_content.replace("__THEME__", theme)
 
         # 加边框让图谱在亮色下不融合背景
-        graph_style = "border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden;"
+        theme_border = "rgba(0,0,0,0.08)" if theme == "light" else "rgba(255,255,255,0.08)"
+        graph_style = f"border: 1px solid {theme_border}; border-radius: 12px; overflow: hidden; background: {'#faf8f5' if theme == 'light' else '#0c0a09'};"
         st.markdown(f'<div style="{graph_style}">', unsafe_allow_html=True)
         st.components.v1.html(html_content, height=650, scrolling=False)
         st.markdown('</div>', unsafe_allow_html=True)
@@ -1262,6 +1332,11 @@ with st.sidebar:
                 # 加载持久化的工作记忆
                 st.session_state.agent._load_working_memory()
                 stats = st.session_state.agent.get_memory_stats()
+                # 检查图谱是否需要重建
+                if stats['graph_stats'].get('node_count', 0) == 0 and stats['store_counts'].get('episodic', 0) > 0:
+                    rebuild_count = st.session_state.agent.rebuild_graph_from_store()
+                    stats = st.session_state.agent.get_memory_stats()
+                    st.success(f"🕸️ 已从记忆重建图谱: {rebuild_count} 节点")
                 st.session_state.initialized = True
                 st.success("✅ 系统初始化成功！")
                 st.json(stats)
@@ -1981,7 +2056,7 @@ with tab_graph:
         store = st.session_state.agent._get_store()
 
         # 对话筛选
-        graph_conv_opts = {"当前对话": "active", "📊 基准测试": "benchmark", "全部节点": "all"}
+        graph_conv_opts = {"全部节点": "all", "当前对话": "active", "📊 基准测试": "benchmark"}
         for cid, cdata in st.session_state.conversations.items():
             graph_conv_opts[cdata["name"]] = cid
         conv_filter_sel = st.selectbox("筛选对话", options=list(graph_conv_opts.keys()), index=0)
