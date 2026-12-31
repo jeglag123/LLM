@@ -1,0 +1,1415 @@
+{
+  "metadata": {
+    "name": "locomo_subset",
+    "version": "1.0.0",
+    "schema": "LoCoMo-compatible benchmark schema",
+    "source_note": "本地构建的 LoCoMo 风格长程多会话评测子集，严格遵循 LoCoMo 的多会话时间线结构与四类经典评测任务（single_hop / temporal_reasoning / multi_hop / preference_evolution），非官方原始完整 LoCoMo 发布集。",
+    "language": "zh-CN",
+    "num_sessions": 12,
+    "time_span_days": 88,
+    "forgetting_formula": "S_n = S_0 * (1 + 0.3 * n), R = exp(-delta_t / (14 * S))",
+    "num_memories": 60,
+    "num_edges": 36,
+    "num_queries": 28,
+    "category_counts": {
+      "single_hop": 7,
+      "temporal_reasoning": 7,
+      "multi_hop": 7,
+      "preference_evolution": 7
+    }
+  },
+  "memories": [
+    {
+      "id": "loc_001",
+      "content": "我在上海张江一家自动驾驶公司做感知算法工程师，主要负责激光雷达点云处理。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "职业",
+        "上海"
+      ],
+      "days_ago": 88.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 35.0,
+      "stability": 1.3,
+      "session_id": "session_01"
+    },
+    {
+      "id": "loc_002",
+      "content": "目前租住在浦东广兰路地铁站附近的一居室，每天坐2号线通勤单程四十分钟。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "居住",
+        "通勤"
+      ],
+      "days_ago": 88.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 88.0,
+      "stability": 1.0,
+      "session_id": "session_01"
+    },
+    {
+      "id": "loc_003",
+      "content": "摄影刚入坑不久，手头只有一台索尼A6400配18-135套机镜头，平时周末喜欢拍街景。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "摄影",
+        "器材"
+      ],
+      "days_ago": 87.5,
+      "recall_count": 0,
+      "last_recalled_days_ago": 87.5,
+      "stability": 1.0,
+      "session_id": "session_01"
+    },
+    {
+      "id": "loc_004",
+      "content": "饮品方面我以前特别爱喝全糖珍珠奶茶，几乎每隔两天下午茶就要点一杯。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "饮食",
+        "偏好"
+      ],
+      "days_ago": 87.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 87.0,
+      "stability": 1.0,
+      "session_id": "session_01"
+    },
+    {
+      "id": "loc_005",
+      "content": "家里养了一只两岁大的银渐层英短猫，名字叫米糕，特别粘人但胆子很小。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "宠物",
+        "米糕"
+      ],
+      "days_ago": 87.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 12.0,
+      "stability": 1.9,
+      "session_id": "session_01"
+    },
+    {
+      "id": "loc_006",
+      "content": "年度体检结果出来了，查出有轻度慢性浅表性胃炎和空腹血糖偏高，医生建议戒掉高糖冷饮。",
+      "layer": "episodic",
+      "importance": 9,
+      "tags": [
+        "健康",
+        "体检"
+      ],
+      "days_ago": 78.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 18.0,
+      "stability": 1.6,
+      "session_id": "session_02"
+    },
+    {
+      "id": "loc_007",
+      "content": "因为体检提示胃部不适，医生开了奥美拉唑肠溶胶囊并叮嘱早饭必须规律吃温热食物。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "医疗",
+        "医嘱"
+      ],
+      "days_ago": 78.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 20.0,
+      "stability": 1.6,
+      "session_id": "session_02"
+    },
+    {
+      "id": "loc_008",
+      "content": "同事沈浩推荐我加入公司的羽毛球社团，不过当时项目上线忙还没报名。",
+      "layer": "episodic",
+      "importance": 4,
+      "tags": [
+        "同事",
+        "运动"
+      ],
+      "days_ago": 77.5,
+      "recall_count": 0,
+      "last_recalled_days_ago": 77.5,
+      "stability": 1.0,
+      "session_id": "session_02"
+    },
+    {
+      "id": "loc_009",
+      "content": "周末带米糕去仁爱宠物医院打了年度猫三联加强针，兽医记录它的体重是四点六公斤。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "宠物",
+        "医院"
+      ],
+      "days_ago": 77.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 25.0,
+      "stability": 1.3,
+      "session_id": "session_02"
+    },
+    {
+      "id": "loc_010",
+      "content": "平时听播客主要听科技和商业访谈类节目，最常听的是《硅谷早知道》。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "播客",
+        "爱好"
+      ],
+      "days_ago": 76.5,
+      "recall_count": 1,
+      "last_recalled_days_ago": 30.0,
+      "stability": 1.3,
+      "session_id": "session_02"
+    },
+    {
+      "id": "loc_011",
+      "content": "和大学同学陆嘉诚在GitHub上共同维护一个开源点云标注工具仓库 PointLabel-Lite。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "开源",
+        "陆嘉诚"
+      ],
+      "days_ago": 68.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 15.0,
+      "stability": 1.6,
+      "session_id": "session_03"
+    },
+    {
+      "id": "loc_012",
+      "content": "那个开源标注工具最近收到了柏林工业大学一个实验室发来的PR，增加了KITTI格式自动导出功能。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "开源",
+        "PR"
+      ],
+      "days_ago": 68.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 22.0,
+      "stability": 1.3,
+      "session_id": "session_03"
+    },
+    {
+      "id": "loc_013",
+      "content": "以前写个人项目一直用Windows台式机配WSL2开发，偶尔会遇到显卡直通报错。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "开发环境",
+        "系统"
+      ],
+      "days_ago": 67.5,
+      "recall_count": 0,
+      "last_recalled_days_ago": 67.5,
+      "stability": 1.0,
+      "session_id": "session_03"
+    },
+    {
+      "id": "loc_014",
+      "content": "我爸在苏州老家开了二十多年的木工坊，最近刚把老作坊改造成了榫卯体验工作室。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "家庭",
+        "苏州"
+      ],
+      "days_ago": 67.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 16.0,
+      "stability": 1.6,
+      "session_id": "session_03"
+    },
+    {
+      "id": "loc_015",
+      "content": "计划五月请年假去云南大理和丽江来一次十天环线自驾，顺便练习风光摄影。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "旅行",
+        "云南"
+      ],
+      "days_ago": 66.5,
+      "recall_count": 0,
+      "last_recalled_days_ago": 66.5,
+      "stability": 1.0,
+      "session_id": "session_03"
+    },
+    {
+      "id": "loc_016",
+      "content": "工作三年后感觉算法理论基础遇到瓶颈，开始认真考虑申请深圳或杭州高校的工程博士或在职研究生。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "深造",
+        "职业规划"
+      ],
+      "days_ago": 58.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 14.0,
+      "stability": 1.6,
+      "session_id": "session_04"
+    },
+    {
+      "id": "loc_017",
+      "content": "陆嘉诚帮我引荐了他在深圳南山区某具身智能研究院的导师周文博教授。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "导师",
+        "深圳",
+        "人脉"
+      ],
+      "days_ago": 58.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 12.0,
+      "stability": 1.6,
+      "session_id": "session_04"
+    },
+    {
+      "id": "loc_018",
+      "content": "那位深圳研究院的教授课题组正在招具身导航与多模态记忆方向的研究工程师，要求提交一篇技术提案。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "招聘",
+        "具身智能"
+      ],
+      "days_ago": 57.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 11.0,
+      "stability": 1.6,
+      "session_id": "session_04"
+    },
+    {
+      "id": "loc_019",
+      "content": "以前旅行住宿我偏好选青旅多人间认识新朋友，觉得这样性价比高。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "旅行",
+        "住宿偏好"
+      ],
+      "days_ago": 57.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 57.0,
+      "stability": 1.0,
+      "session_id": "session_04"
+    },
+    {
+      "id": "loc_020",
+      "content": "最近发现米糕换季掉毛特别厉害，买了一台小佩静音吹水机和去浮毛梳。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "宠物",
+        "米糕"
+      ],
+      "days_ago": 56.5,
+      "recall_count": 0,
+      "last_recalled_days_ago": 56.5,
+      "stability": 1.0,
+      "session_id": "session_04"
+    },
+    {
+      "id": "loc_021",
+      "content": "把技术提案发给周文博教授团队后，顺利约到了两周后的第一轮线上学术面谈。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "面试",
+        "进度"
+      ],
+      "days_ago": 48.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 18.0,
+      "stability": 1.3,
+      "session_id": "session_05"
+    },
+    {
+      "id": "loc_022",
+      "content": "在二手平台出掉了索尼A6400，升级成了全画幅富士X-T5配23mm F1.4定焦镜头，胶片模拟直出色彩太喜欢了。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "摄影",
+        "器材",
+        "富士"
+      ],
+      "days_ago": 48.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.9,
+      "session_id": "session_05"
+    },
+    {
+      "id": "loc_023",
+      "content": "为了保护胃部和控制血糖，我彻底戒掉了全糖珍珠奶茶，现在下午茶只喝无糖热大麦茶或热乌龙茶。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "饮食",
+        "偏好",
+        "健康"
+      ],
+      "days_ago": 47.5,
+      "recall_count": 4,
+      "last_recalled_days_ago": 5.0,
+      "stability": 2.2,
+      "session_id": "session_05"
+    },
+    {
+      "id": "loc_024",
+      "content": "前阵子在张江公园夜跑扭了一下右脚踝，停跑休息了十天改做上肢弹力带训练。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "运动",
+        "伤病"
+      ],
+      "days_ago": 47.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 47.0,
+      "stability": 1.0,
+      "session_id": "session_05"
+    },
+    {
+      "id": "loc_025",
+      "content": "我妹妹周雨晴在南京读建筑学大三，寒假时给我手绘了一张老家木工坊的平面改造图。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "家庭",
+        "周雨晴"
+      ],
+      "days_ago": 46.5,
+      "recall_count": 1,
+      "last_recalled_days_ago": 16.0,
+      "stability": 1.3,
+      "session_id": "session_05"
+    },
+    {
+      "id": "loc_026",
+      "content": "通过了深圳具身智能研究院全部三轮面试，正式拿到了高级研究工程师录用通知，入职时间定在月底。",
+      "layer": "episodic",
+      "importance": 9,
+      "tags": [
+        "录用",
+        "深圳",
+        "职业"
+      ],
+      "days_ago": 38.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.9,
+      "session_id": "session_06"
+    },
+    {
+      "id": "loc_027",
+      "content": "向上海自动驾驶公司提交了离职交接申请，把激光雷达标定流水线文档完整移交给了同事沈浩。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "离职",
+        "交接"
+      ],
+      "days_ago": 38.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 15.0,
+      "stability": 1.3,
+      "session_id": "session_06"
+    },
+    {
+      "id": "loc_028",
+      "content": "由于要跨省搬家去深圳办理入职，原定五月的云南十天自驾计划只能推迟到国庆假期再成行。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "旅行",
+        "延期"
+      ],
+      "days_ago": 37.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.6,
+      "session_id": "session_06"
+    },
+    {
+      "id": "loc_029",
+      "content": "帮米糕办理了跨省宠物航空托运检疫证明，特意选了有氧货舱直飞航班并准备了费洛蒙安抚喷雾。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "宠物",
+        "搬家",
+        "米糕"
+      ],
+      "days_ago": 37.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 10.0,
+      "stability": 1.6,
+      "session_id": "session_06"
+    },
+    {
+      "id": "loc_030",
+      "content": "把家里那台老旧的Windows台式机出给了同城买家，打算到新城市后彻底换成纯Linux工作站。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "开发环境",
+        "搬家"
+      ],
+      "days_ago": 36.5,
+      "recall_count": 1,
+      "last_recalled_days_ago": 14.0,
+      "stability": 1.3,
+      "session_id": "session_06"
+    },
+    {
+      "id": "loc_031",
+      "content": "已经顺利搬到深圳南山区西丽大学城附近，租下了云谷社区一套带独立阳台的朝南一居室。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "居住",
+        "深圳"
+      ],
+      "days_ago": 28.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 4.0,
+      "stability": 2.2,
+      "session_id": "session_07"
+    },
+    {
+      "id": "loc_032",
+      "content": "新住处离研究院园区只有两公里，每天骑共享单车十二分钟就能到工位，比在上海轻松太多。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "通勤",
+        "深圳"
+      ],
+      "days_ago": 28.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.9,
+      "session_id": "session_07"
+    },
+    {
+      "id": "loc_033",
+      "content": "米糕飞抵深圳后前两天躲在床底不敢出来，第三天就开始在朝南阳台上晒太阳打呼噜了。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "宠物",
+        "米糕"
+      ],
+      "days_ago": 27.5,
+      "recall_count": 1,
+      "last_recalled_days_ago": 10.0,
+      "stability": 1.3,
+      "session_id": "session_07"
+    },
+    {
+      "id": "loc_034",
+      "content": "在新工位配好了 Ubuntu 24.04 LTS 纯Linux桌面工作站，ROS 2 Jazzy 和 CUDA 驱动一次跑通。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "开发环境",
+        "Linux",
+        "ROS2"
+      ],
+      "days_ago": 27.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 4.0,
+      "stability": 2.2,
+      "session_id": "session_07"
+    },
+    {
+      "id": "loc_035",
+      "content": "工作节奏稳定后，出差和短途旅行我不再住青旅多人间，现在一律优先订带静音房型和书桌的商务酒店。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "旅行",
+        "住宿偏好"
+      ],
+      "days_ago": 26.5,
+      "recall_count": 3,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.9,
+      "session_id": "session_07"
+    },
+    {
+      "id": "loc_036",
+      "content": "入职后被分配到具身导航项目组，和算法负责人林凯一起研发室内服务机器人的空间情景记忆模块。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "项目",
+        "林凯",
+        "具身智能"
+      ],
+      "days_ago": 21.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.9,
+      "session_id": "session_08"
+    },
+    {
+      "id": "loc_037",
+      "content": "那个空间情景记忆模块需要部署在 Jetson Orin NX 边缘计算盒上，单次检索延迟硬指标必须控制在35毫秒以内。",
+      "layer": "semantic",
+      "importance": 9,
+      "tags": [
+        "硬件",
+        "Jetson",
+        "延迟约束"
+      ],
+      "days_ago": 21.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 4.0,
+      "stability": 1.9,
+      "session_id": "session_08"
+    },
+    {
+      "id": "loc_038",
+      "content": "为了满足边缘盒子的内存预算，我们把向量检索索引压缩到了256MB以内并采用了IVF-PQ量化。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "优化",
+        "内存约束"
+      ],
+      "days_ago": 20.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.6,
+      "session_id": "session_08"
+    },
+    {
+      "id": "loc_039",
+      "content": "周末去深圳湾公园用富士X-T5拍了一组日落海鸥，认识了本地摄影群的群主阿哲。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "摄影",
+        "深圳湾"
+      ],
+      "days_ago": 20.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3,
+      "session_id": "session_08"
+    },
+    {
+      "id": "loc_040",
+      "content": "在西丽医院复查了胃镜和空腹血糖，医生说戒糖规律吃早餐效果很明显，两项指标都已恢复正常。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "健康",
+        "复查"
+      ],
+      "days_ago": 19.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.6,
+      "session_id": "session_08"
+    },
+    {
+      "id": "loc_041",
+      "content": "以前跑步和编码时喜欢听节奏强烈的重金属摇滚乐，觉得能提神。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "音乐",
+        "偏好"
+      ],
+      "days_ago": 62.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 62.0,
+      "stability": 1.0,
+      "session_id": "session_09"
+    },
+    {
+      "id": "loc_042",
+      "content": "现在写代码和阅读论文时彻底改听纯器乐环境白噪音和Lo-Fi钢琴曲，重金属听久了反而容易分心。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "音乐",
+        "偏好",
+        "专注"
+      ],
+      "days_ago": 14.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 3.0,
+      "stability": 1.9,
+      "session_id": "session_09"
+    },
+    {
+      "id": "loc_043",
+      "content": "妹妹周雨晴的建筑设计作品入选了长三角高校联展，下个月要在苏州博物馆西馆展出两周。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "家庭",
+        "周雨晴",
+        "展览"
+      ],
+      "days_ago": 14.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.6,
+      "session_id": "session_09"
+    },
+    {
+      "id": "loc_044",
+      "content": "为了支持妹妹，我专门给爸爸的榫卯工作室寄去了一套便携补光灯，方便他们把老家具模型拍清楚。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "家庭",
+        "摄影器材"
+      ],
+      "days_ago": 13.5,
+      "recall_count": 1,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.3,
+      "session_id": "session_09"
+    },
+    {
+      "id": "loc_045",
+      "content": "PointLabel-Lite 仓库星标刚突破八百个，陆嘉诚提议把核心C++渲染模块重构成Rust提升稳定性。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "开源",
+        "Rust"
+      ],
+      "days_ago": 13.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 4.0,
+      "stability": 1.6,
+      "session_id": "session_09"
+    },
+    {
+      "id": "loc_046",
+      "content": "阿哲组织的深圳本地摄影群每周六清晨五点半在蛇口渔人码头约拍日出，我已经连续参加了两次。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "摄影",
+        "蛇口",
+        "阿哲"
+      ],
+      "days_ago": 9.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 3.0,
+      "stability": 1.6,
+      "session_id": "session_10"
+    },
+    {
+      "id": "loc_047",
+      "content": "在渔人码头拍日出那次意外发现23mm定焦拍远景海面船只不够长，于是又添置了一支XF 70-300mm长焦镜头。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "摄影",
+        "镜头"
+      ],
+      "days_ago": 8.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 3.0,
+      "stability": 1.6,
+      "session_id": "session_10"
+    },
+    {
+      "id": "loc_048",
+      "content": "以前周末买菜做饭我懒得开火，基本全靠外卖解决三餐。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "饮食",
+        "生活习惯"
+      ],
+      "days_ago": 70.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 70.0,
+      "stability": 1.0,
+      "session_id": "session_10"
+    },
+    {
+      "id": "loc_049",
+      "content": "搬到云谷社区后厨房宽敞了很多，现在周末固定自己去菜市场买新鲜食材炖汤和蒸鱼，几乎不点外卖了。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "饮食",
+        "生活习惯",
+        "做饭"
+      ],
+      "days_ago": 8.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 2.0,
+      "stability": 1.9,
+      "session_id": "session_10"
+    },
+    {
+      "id": "loc_050",
+      "content": "右脚踝完全康复后重新恢复了运动，但不再盲目夜跑，而是改成了每周三次在西丽文体中心游泳一千米。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "运动",
+        "游泳"
+      ],
+      "days_ago": 7.5,
+      "recall_count": 3,
+      "last_recalled_days_ago": 2.0,
+      "stability": 1.9,
+      "session_id": "session_10"
+    },
+    {
+      "id": "loc_051",
+      "content": "和林凯合作撰写的具身情景记忆论文已定稿投稿 ICRA 2027，截稿日期是九月十五日午夜。",
+      "layer": "episodic",
+      "importance": 9,
+      "tags": [
+        "论文",
+        "ICRA",
+        "截止时间"
+      ],
+      "days_ago": 4.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 1.0,
+      "stability": 2.2,
+      "session_id": "session_11"
+    },
+    {
+      "id": "loc_052",
+      "content": "那篇投稿论文的真机演示视频需要在研究院二楼模拟公寓场景录制，重点展示机器人跨三天寻物能力。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "演示",
+        "真机实验"
+      ],
+      "days_ago": 4.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 1.5,
+      "stability": 1.9,
+      "session_id": "session_11"
+    },
+    {
+      "id": "loc_053",
+      "content": "为准备真机录制，林凯借来了两台高精度动捕红外相机校准机器人位姿真值，误差控制在两毫米以内。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "动捕",
+        "校准"
+      ],
+      "days_ago": 3.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 1.5,
+      "stability": 1.6,
+      "session_id": "session_11"
+    },
+    {
+      "id": "loc_054",
+      "content": "国庆假期云南自驾路线已经重新规划完毕，决定飞到昆明租一辆混动SUV，重点走洱海西线和沙溪古镇。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "旅行",
+        "云南",
+        "国庆"
+      ],
+      "days_ago": 3.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 1.5,
+      "stability": 1.6,
+      "session_id": "session_11"
+    },
+    {
+      "id": "loc_055",
+      "content": "国庆出门那十天，已经拜托同小区的摄影朋友阿哲每隔两天上门帮米糕换粮铲屎。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "宠物",
+        "寄养",
+        "阿哲"
+      ],
+      "days_ago": 3.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 1.0,
+      "stability": 1.6,
+      "session_id": "session_11"
+    },
+    {
+      "id": "loc_056",
+      "content": "今天在 Jetson Orin NX 上测完了最新一版检索代码，平均单次查询延迟压到了19.4毫秒，远优于35毫秒指标。",
+      "layer": "episodic",
+      "importance": 9,
+      "tags": [
+        "性能",
+        "Jetson",
+        "最新进展"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 0.5,
+      "stability": 2.2,
+      "session_id": "session_12"
+    },
+    {
+      "id": "loc_057",
+      "content": "周文博教授看完真机延迟数据非常满意，批了五万元经费给我们采购一台新款四足机械狗做室外扩展实验。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "经费",
+        "四足机器人"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 0.5,
+      "stability": 1.9,
+      "session_id": "session_12"
+    },
+    {
+      "id": "loc_058",
+      "content": "刚订好了下周末回苏州的高铁票，准备亲自去看妹妹周雨晴在苏州博物馆西馆的建筑作品展并陪爸妈吃顿饭。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "行程",
+        "苏州",
+        "家庭"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 0.5,
+      "stability": 1.9,
+      "session_id": "session_12"
+    },
+    {
+      "id": "loc_059",
+      "content": "带米糕去西丽宠物诊所做了一次半年体检，体重稳在四点八公斤，医生说毛发和口腔都很健康。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "宠物",
+        "体检",
+        "米糕"
+      ],
+      "days_ago": 1.5,
+      "recall_count": 2,
+      "last_recalled_days_ago": 1.0,
+      "stability": 1.6,
+      "session_id": "session_12"
+    },
+    {
+      "id": "loc_060",
+      "content": "晚上整理个人年度回顾时发现，这一年从上海转战深圳、戒糖养好胃、坚持游泳并做出边缘端记忆系统是最有成就感的三件事。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "总结",
+        "成长"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 0.5,
+      "stability": 1.6,
+      "session_id": "session_12"
+    }
+  ],
+  "edges": [
+    {
+      "source": "loc_001",
+      "target": "loc_016",
+      "relation": "causes",
+      "weight": 0.85
+    },
+    {
+      "source": "loc_016",
+      "target": "loc_017",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_017",
+      "target": "loc_018",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_018",
+      "target": "loc_021",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_021",
+      "target": "loc_026",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_026",
+      "target": "loc_027",
+      "relation": "causes",
+      "weight": 0.85
+    },
+    {
+      "source": "loc_026",
+      "target": "loc_031",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_031",
+      "target": "loc_032",
+      "relation": "elaborates",
+      "weight": 0.92
+    },
+    {
+      "source": "loc_031",
+      "target": "loc_002",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_006",
+      "target": "loc_007",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_006",
+      "target": "loc_023",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_023",
+      "target": "loc_004",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_023",
+      "target": "loc_040",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_022",
+      "target": "loc_003",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_022",
+      "target": "loc_039",
+      "relation": "related",
+      "weight": 0.88
+    },
+    {
+      "source": "loc_039",
+      "target": "loc_046",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_046",
+      "target": "loc_047",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_039",
+      "target": "loc_055",
+      "relation": "related",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_036",
+      "target": "loc_037",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_037",
+      "target": "loc_038",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_037",
+      "target": "loc_056",
+      "relation": "related",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_056",
+      "target": "loc_057",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_036",
+      "target": "loc_051",
+      "relation": "causes",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_051",
+      "target": "loc_052",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_052",
+      "target": "loc_053",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_005",
+      "target": "loc_029",
+      "relation": "related",
+      "weight": 0.85
+    },
+    {
+      "source": "loc_005",
+      "target": "loc_055",
+      "relation": "related",
+      "weight": 0.88
+    },
+    {
+      "source": "loc_015",
+      "target": "loc_028",
+      "relation": "contradicts",
+      "weight": 0.45
+    },
+    {
+      "source": "loc_028",
+      "target": "loc_054",
+      "relation": "elaborates",
+      "weight": 0.9
+    },
+    {
+      "source": "loc_025",
+      "target": "loc_043",
+      "relation": "related",
+      "weight": 0.92
+    },
+    {
+      "source": "loc_043",
+      "target": "loc_058",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "loc_034",
+      "target": "loc_013",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_035",
+      "target": "loc_019",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_042",
+      "target": "loc_041",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_049",
+      "target": "loc_048",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "loc_050",
+      "target": "loc_024",
+      "relation": "related",
+      "weight": 0.8
+    }
+  ],
+  "queries": [
+    {
+      "sample_id": "loc_sh_01",
+      "category": "single_hop",
+      "difficulty": "easy",
+      "query": "用户养的银渐层英短猫叫什么名字？",
+      "ground_truth_ids": [
+        "loc_005"
+      ]
+    },
+    {
+      "sample_id": "loc_sh_02",
+      "category": "single_hop",
+      "difficulty": "easy",
+      "query": "用户最常收听的科技商业类播客节目叫什么？",
+      "ground_truth_ids": [
+        "loc_010"
+      ]
+    },
+    {
+      "sample_id": "loc_sh_03",
+      "category": "single_hop",
+      "difficulty": "easy",
+      "query": "用户和陆嘉诚共同维护的开源点云标注仓库叫什么名字？",
+      "ground_truth_ids": [
+        "loc_011"
+      ]
+    },
+    {
+      "sample_id": "loc_sh_04",
+      "category": "single_hop",
+      "difficulty": "easy",
+      "query": "用户的父亲在苏州老家经营着什么类型的工作室？",
+      "ground_truth_ids": [
+        "loc_014"
+      ]
+    },
+    {
+      "sample_id": "loc_sh_05",
+      "category": "single_hop",
+      "difficulty": "medium",
+      "query": "投稿 ICRA 2027 论文的最终截稿日期是什么时候？",
+      "ground_truth_ids": [
+        "loc_051"
+      ]
+    },
+    {
+      "sample_id": "loc_sh_06",
+      "category": "single_hop",
+      "difficulty": "medium",
+      "query": "在 Jetson Orin NX 上最新测得的平均单次检索延迟是多少毫秒？",
+      "ground_truth_ids": [
+        "loc_056"
+      ]
+    },
+    {
+      "sample_id": "loc_sh_07",
+      "category": "single_hop",
+      "difficulty": "medium",
+      "query": "用户在上海离职时，把激光雷达标定文档交接给了哪位同事？",
+      "ground_truth_ids": [
+        "loc_027"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_01",
+      "category": "temporal_reasoning",
+      "difficulty": "medium",
+      "query": "用户目前居住在哪个城市的哪个社区，日常怎么通勤上班？",
+      "ground_truth_ids": [
+        "loc_031",
+        "loc_032"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_02",
+      "category": "temporal_reasoning",
+      "difficulty": "medium",
+      "query": "原定五月的云南自驾计划后来改到了什么时候，最新路线怎么安排？",
+      "ground_truth_ids": [
+        "loc_054"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_03",
+      "category": "temporal_reasoning",
+      "difficulty": "medium",
+      "query": "米糕最近一次体检的体重是多少，健康状况如何？",
+      "ground_truth_ids": [
+        "loc_059"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_04",
+      "category": "temporal_reasoning",
+      "difficulty": "medium",
+      "query": "用户之前的慢性胃炎和空腹血糖偏高，在复查后的最新结果怎么样？",
+      "ground_truth_ids": [
+        "loc_040"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_05",
+      "category": "temporal_reasoning",
+      "difficulty": "medium",
+      "query": "脚踝伤势康复后，用户现在固定的运动方式变成了什么？",
+      "ground_truth_ids": [
+        "loc_050"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_06",
+      "category": "temporal_reasoning",
+      "difficulty": "hard",
+      "query": "边缘端检索延迟达标之后，周文博教授最新批了什么经费和设备采购计划？",
+      "ground_truth_ids": [
+        "loc_057"
+      ]
+    },
+    {
+      "sample_id": "loc_tr_07",
+      "category": "temporal_reasoning",
+      "difficulty": "medium",
+      "query": "下周末用户订了高铁票回苏州的主要安排是什么？",
+      "ground_truth_ids": [
+        "loc_058"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_01",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "陆嘉诚引荐的深圳研究院周文博教授课题组，最初招什么方向且要求提交什么？",
+      "ground_truth_ids": [
+        "loc_018"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_02",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "在深圳湾公园认识摄影群主阿哲后，我参加蛇口日出约拍新添置了哪支镜头？",
+      "ground_truth_ids": [
+        "loc_047"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_03",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "为了满足林凯所在具身导航项目组的边缘计算盒内存预算，我们用了什么索引压缩方案？",
+      "ground_truth_ids": [
+        "loc_038"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_04",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "投稿 ICRA 2027 论文的真机演示视频录制时，用了什么设备做高精度位姿真值校准？",
+      "ground_truth_ids": [
+        "loc_053"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_05",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "国庆去云南自驾十天期间，家里猫咪米糕的喂养照看托付给了谁？",
+      "ground_truth_ids": [
+        "loc_055"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_06",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "体检查出慢性浅表性胃炎后，医生开了什么药物以及给出了什么饮食嘱咐？",
+      "ground_truth_ids": [
+        "loc_007"
+      ]
+    },
+    {
+      "sample_id": "loc_mh_07",
+      "category": "multi_hop",
+      "difficulty": "hard",
+      "query": "在南京读建筑学的妹妹周雨晴的作品下个月要在哪里展出？",
+      "ground_truth_ids": [
+        "loc_043"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_01",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "用户现在下午茶饮品习惯喝什么，还喝全糖珍珠奶茶吗？",
+      "ground_truth_ids": [
+        "loc_023"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_02",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "用户现在主力使用的相机机身和定焦镜头是什么型号？",
+      "ground_truth_ids": [
+        "loc_022"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_03",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "用户现在的个人开发操作系统环境是什么？",
+      "ground_truth_ids": [
+        "loc_034"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_04",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "现在出差或旅行时，用户住宿偏好变成了什么类型？",
+      "ground_truth_ids": [
+        "loc_035"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_05",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "写代码和读论文时，用户现在的背景音乐偏好是什么？",
+      "ground_truth_ids": [
+        "loc_042"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_06",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "用户现在周末的三餐习惯是点外卖还是自己做饭？",
+      "ground_truth_ids": [
+        "loc_049"
+      ]
+    },
+    {
+      "sample_id": "loc_pe_07",
+      "category": "preference_evolution",
+      "difficulty": "medium",
+      "query": "用户现在的工作城市和职位与最初在上海时相比发生了什么变化？",
+      "ground_truth_ids": [
+        "loc_026",
+        "loc_036"
+      ]
+    }
+  ]
+}

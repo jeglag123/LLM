@@ -1,0 +1,41 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 247 246 243; --surface: 255 255 255; --subtle: 240 238 234; --line: 224 221 214;
+  --ink: 31 36 46; --muted: 92 98 110; --accent: 55 72 168; --accent-solid: 55 72 168; --accent-soft: 232 235 250;
+  --episodic: 37 99 160; --semantic: 21 128 98; --archived: 110 104 99;
+  --danger: 185 45 45; --danger-solid: 185 45 45; --warn: 168 100 8; --ok: 22 128 70;
+}
+.dark {
+  --bg: 22 24 28; --surface: 30 33 39; --subtle: 40 44 52; --line: 58 63 73;
+  --ink: 232 234 238; --muted: 154 161 172; --accent: 140 160 250; --accent-solid: 79 98 200; --accent-soft: 38 44 78;
+  --episodic: 110 170 230; --semantic: 80 200 160; --archived: 170 164 158;
+  --danger: 242 125 125; --danger-solid: 185 45 45; --warn: 230 170 70; --ok: 90 200 130;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-ink font-sans antialiased text-[14px]; }
+*:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 4px; }
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-subtle disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply border-accent-solid bg-accent-solid text-white hover:opacity-90 hover:bg-accent-solid; }
+  .btn-danger-solid { @apply border-danger-solid bg-danger-solid text-white hover:opacity-90 hover:bg-danger-solid; }
+  .btn-danger { @apply text-danger hover:bg-danger/10; }
+  .btn-ghost { @apply border-transparent bg-transparent hover:bg-subtle; }
+  .input { @apply w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-[13px] text-ink placeholder:text-muted; }
+  .card { @apply rounded-lg border border-line bg-surface; }
+  .label { @apply text-[12px] font-medium text-muted; }
+}
+.caret::after { content: "▍"; animation: blink 1s steps(2) infinite; color: rgb(var(--accent)); }
+@keyframes blink { 50% { opacity: 0; } }
+.skeleton { @apply animate-pulse rounded bg-subtle; }
+.md p { margin: 0.4em 0; } .md ul { list-style: disc; padding-left: 1.3em; } .md ol { list-style: decimal; padding-left: 1.3em; }
+.md code { @apply rounded bg-subtle px-1 py-0.5 text-[12.5px]; }
+.md pre { @apply overflow-x-auto rounded-md bg-subtle p-3 text-[12.5px]; } .md pre code { background: none; padding: 0; }
+.md blockquote { @apply my-1.5 border-l-2 border-line pl-2.5 text-muted; }
+.md a { color: rgb(var(--accent)); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

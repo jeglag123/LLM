@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import gc
 import json
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -15,7 +16,7 @@ from uuid import uuid4
 
 from ..agent.conversation import ConversationAgent
 from ..agent.session_store import SessionStore, atomic_json
-from ..evaluation.benchmark import BenchmarkRunner
+from ..evaluation.benchmark import BenchmarkRunner, _close_store_safely
 from ..memory.graph import MemoryGraph
 from ..memory.storage import MemoryStore
 from ..retrieval.hybrid import HybridRetriever
@@ -26,6 +27,7 @@ SIGNALS = {
     "graph_activation": "delta", "bm25": "epsilon",
 }
 
+
 @contextmanager
 def evaluation_directory() -> Iterator[Path]:
     """Retry cleanup while Windows releases Chroma's SQLite file handles."""
@@ -33,14 +35,38 @@ def evaluation_directory() -> Iterator[Path]:
     try:
         yield Path(temporary.name)
     finally:
-        for attempt in range(10):
+        gc.collect()
+        for attempt in range(12):
             try:
                 temporary.cleanup()
                 break
             except PermissionError as error:
-                if getattr(error, "winerror", None) not in {32, 33} or attempt == 9:
+                if getattr(error, "winerror", None) not in {32, 33} or attempt == 11:
                     raise
+                gc.collect()
                 time.sleep(0.05 * (attempt + 1))
+
+
+def _extract_report_summary(data: object) -> dict | None:
+    """Derive a concise report summary from valid JSON evaluation files."""
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("summary"), dict) and data["summary"]:
+        return data["summary"]
+    metrics = data.get("metrics") if isinstance(data.get("metrics"), dict) else data
+    if "recall_at_1" not in metrics and "mrr" not in metrics:
+        return None
+    ablations = data.get("ablations") if isinstance(data.get("ablations"), list) else []
+    breakdown = metrics.get("category_breakdown") if isinstance(metrics.get("category_breakdown"), dict) else {}
+    return {
+        "dataset": data.get("dataset") or metrics.get("dataset_name", ""),
+        "num_queries": metrics.get("num_queries", metrics.get("total_queries", 0)),
+        "ablation_count": len(ablations),
+        "best_method": metrics.get("method_name", ""),
+        "best_mrr": metrics.get("mrr", 0.0),
+        "best_recall_at_1": metrics.get("recall_at_1", 0.0),
+        "categories": sorted(breakdown.keys()),
+    }
 
 
 @dataclass
@@ -100,7 +126,7 @@ class Services:
                     setattr(retrieval, name, getattr(production, name))
 
         class SynchronizedEmbedder:
-            def encode(self, query: str):
+            def encode(self, query: str | list[str]):
                 """Share only embedding computation, not evaluation state."""
                 with agent.memory_lock:
                     return embedder.encode(query)
@@ -108,20 +134,49 @@ class Services:
         with evaluation_directory() as root:
             store = MemoryStore(str(root / "chroma"))
             try:
-                retrieval.bind_components(store=store, embedder=SynchronizedEmbedder(),
-                                          graph=MemoryGraph(), forgetting=forgetting)
+                retrieval.bind_components(
+                    store=store,
+                    embedder=SynchronizedEmbedder(),
+                    graph=MemoryGraph(),
+                    forgetting=forgetting,
+                )
                 runner = BenchmarkRunner()
                 runner.output_dir = root / "reports"
-                metrics = runner.run_benchmark(retrieval, dataset_name=options.dataset)
-                groups = runner.run_ablation_study(retrieval, dataset_name=options.dataset) if options.ablation else []
+                samples = runner.load_dataset(options.dataset, retriever=retrieval)
+                metrics = runner.run_benchmark(
+                    retrieval,
+                    dataset_name=options.dataset,
+                    method_name="hybrid_full",
+                    samples=samples,
+                    save_report=False,
+                )
+                groups = (
+                    runner.run_ablation_study(
+                        retrieval,
+                        dataset_name=options.dataset,
+                        samples=samples,
+                        save_reports=False,
+                    )
+                    if options.ablation
+                    else []
+                )
+                metrics_dict = metrics.to_dict()
+                summary = BenchmarkRunner.build_summary(options.dataset, metrics, groups)
                 result = EvaluationResult(
-                    id=f"eval_{uuid4().hex}", dataset=options.dataset, metrics=metrics.to_dict(),
+                    id=f"eval_{uuid4().hex}",
+                    dataset=options.dataset,
+                    metrics=metrics_dict,
                     ablations=[group.to_dict() for group in groups],
+                    category_breakdown=metrics_dict.get("category_breakdown", {}),
+                    summary=summary,
+                    timestamp=metrics.timestamp,
                 )
             finally:
-                close = getattr(store.client, "close", None)
-                if close:
-                    close()
+                retrieval.set_ablation(disable_signals=[])
+                retrieval._store = None
+                _close_store_safely(store)
+                store = None
+                gc.collect()
         atomic_json(self.eval_dir / f"{result.id}.json", result.model_dump(mode="json"))
         return result
 
@@ -140,10 +195,13 @@ class Services:
                 if candidate.stat().st_size > 8 * 1024 * 1024:
                     raise ValueError("report too large")
                 text = candidate.read_text(encoding="utf-8")
+
                 def reject_constant(value: str) -> None:
                     raise ValueError("invalid JSON constant")
+
                 data = json.loads(text, parse_constant=reject_constant) if candidate.suffix == ".json" else text
-                reports.append({"name": candidate.name, "status": "ok", "data": data})
+                summary = _extract_report_summary(data) if candidate.suffix == ".json" else None
+                reports.append({"name": candidate.name, "status": "ok", "data": data, "summary": summary})
             except (OSError, ValueError):
-                reports.append({"name": candidate.name, "status": "invalid"})
+                reports.append({"name": candidate.name, "status": "invalid", "summary": None})
         return reports

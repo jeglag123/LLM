@@ -12,11 +12,24 @@ output_dir: "output/evaluations"
 datasets:
   builtin:
     enabled: true
+    data_path: "data/benchmarks/builtin_samples.jsonl"
     description: "内置测试数据（8条样本，用于快速验证）"
+  extended:
+    enabled: true
+    data_path: "data/benchmarks/extended_samples.jsonl"
+    description: "扩展轻量测试数据（10条样本，用于快速验证）"
+  chinese_longmem:
+    enabled: true
+    data_path: "data/benchmarks/chinese_longmem_eval.json"
+    description: "90天中文长期记忆高区分度评测集（89条记忆、42条图谱边、72条五维度查询）"
+  locomo_subset:
+    enabled: true
+    data_path: "data/benchmarks/locomo_subset.json"
+    description: "LoCoMo 风格长程多会话评测子集（12会话、60条记忆、36条边、28条四分类查询）"
   locomo:
     enabled: false
     data_path: "data/benchmarks/locomo_samples.jsonl"
-    note: "需外部数据集，当前不可用"
+    note: "需外部完整原始数据集，当前使用本地 locomo_subset 替代"
   longmemeval_s:
     enabled: false
     data_path: "data/benchmarks/longmemeval_s.jsonl"
@@ -24,7 +37,7 @@ datasets:
 
 # LLM 裁判配置
 judge:
-  model_provider: "huawei"           # 用哪个 LLM 当裁判
+  model_provider: "opencode_go"      # 用哪个 LLM 当裁判
   temperature: 0                     # 必须为 0
   prompt_template: |
     你是一个严格的评分员。请根据以下标准判断 Agent 的回答是否正确：
@@ -41,20 +54,32 @@ judge:
     请只输出 JSON：{"score": 0或0.5或1, "reason": "简短理由"}
   human_review_ratio: 0.1           # 人工复核比例
 
-# 消融矩阵（当前仅用于文档参考，实际消融在 benchmark.py 中硬编码）
+# 完整科研级 8 组消融与基线矩阵（与 benchmark.py FULL_ABLATION_MATRIX 保持一致）
 ablations:
-  - id: "A1_full"
-    name: "全量"
+  - id: "full"
+    name: "五信号全量"
     disable_signals: []
-  - id: "A2_no_graph"
-    name: "去图激活"
-    disable_signals: ["graph_activation"]
-  - id: "A3_no_recency"
-    name: "去时间衰减"
+  - id: "no_semantic"
+    name: "去语义相似度"
+    disable_signals: ["semantic"]
+  - id: "no_recency"
+    name: "去艾宾浩斯时间衰减"
     disable_signals: ["recency"]
-  - id: "A4_no_importance"
+  - id: "no_importance"
     name: "去重要性加权"
     disable_signals: ["importance"]
+  - id: "no_graph"
+    name: "去图激活扩散"
+    disable_signals: ["graph_activation"]
+  - id: "no_bm25"
+    name: "去 BM25 关键词"
+    disable_signals: ["bm25"]
+  - id: "baseline_vector_only"
+    name: "纯向量基线"
+    disable_signals: ["recency", "importance", "graph_activation", "bm25"]
+  - id: "baseline_bm25_only"
+    name: "纯 BM25 词法基线"
+    mode: "bm25_only"
 
 # 成本控制
 cost_control:
@@ -66,6 +91,6 @@ cost_control:
 
 # 输出
 output:
-  format: ["csv", "json"]
+  format: ["csv", "json", "markdown"]
   include_token_stats: true
   include_cost_analysis: true

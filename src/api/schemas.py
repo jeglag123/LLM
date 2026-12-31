@@ -19,7 +19,7 @@ Layer = Literal["episodic", "semantic"]
 FilterLayer = Literal["all", "episodic", "semantic", "archived"]
 SortField = Literal["timestamp", "importance", "retrievability", "recall_count"]
 Signal = Literal["semantic", "recency", "importance", "graph_activation", "bm25"]
-Dataset = Literal["builtin", "extended"]
+Dataset = Literal["builtin", "extended", "chinese_longmem", "locomo_subset"]
 Tau = Annotated[float, Field(gt=0, le=36500, allow_inf_nan=False)]
 Boost = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 
@@ -367,12 +367,16 @@ class EvaluationResult(BaseModel):
     dataset: Dataset
     metrics: dict[str, JsonValue]
     ablations: list[dict[str, JsonValue]]
+    category_breakdown: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
+    summary: dict[str, JsonValue] = Field(default_factory=dict)
+    timestamp: str = ""
 
 
 class EvaluationReport(BaseModel):
     name: str
     status: Literal["ok", "invalid"]
     data: JsonValue = None
+    summary: dict[str, JsonValue] | None = None
 
 
 class EvaluationReports(BaseModel):

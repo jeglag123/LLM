@@ -1,0 +1,2218 @@
+{
+  "metadata": {
+    "name": "chinese_longmem_eval",
+    "version": "1.0.0",
+    "schema": "LongMem-5Signal-Structured-Benchmark",
+    "language": "zh-CN",
+    "time_span_days": 90,
+    "forgetting_formula": "S_n = S_0 * (1 + 0.3 * n), R = exp(-delta_t / (14 * S))",
+    "description": "面向90天长期交互的中文智能体记忆系统高区分度评测集，涵盖语义理解、艾宾浩斯时间衰减、重要性选择性注意、1-2跳图激活扩散与BM25专有名词词法匹配五大维度。",
+    "num_memories": 89,
+    "num_edges": 42,
+    "num_queries": 72,
+    "category_counts": {
+      "semantic": 15,
+      "temporal": 15,
+      "importance": 12,
+      "multi_hop_graph": 15,
+      "lexical_proper_noun": 15
+    }
+  },
+  "memories": [
+    {
+      "id": "mem_001",
+      "content": "每天清晨起床后我会先空腹慢跑五公里，跑完拉伸一刻钟，觉得这样能让白天的思路特别清醒。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "习惯",
+        "运动",
+        "晨跑"
+      ],
+      "days_ago": 18.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_002",
+      "content": "阅读英文前沿论文时我习惯先快速通览图表和结论段落，再回过头精读核心方法推导。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "科研",
+        "论文",
+        "学习方法"
+      ],
+      "days_ago": 25.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_003",
+      "content": "晚上写代码遇到难以定位的并发死锁时，我通常会先关掉电脑出去散步半小时换换脑子。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "编程",
+        "调试",
+        "习惯"
+      ],
+      "days_ago": 14.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_004",
+      "content": "我更偏好把大块复杂任务拆解成九十分钟左右的番茄专注段，期间会把手机放进抽屉开免打扰。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "效率",
+        "时间管理",
+        "习惯"
+      ],
+      "days_ago": 32.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 9.0,
+      "stability": 2.2
+    },
+    {
+      "id": "mem_005",
+      "content": "面对公开演讲或答辩容易紧张，所以我每次汇报前都会提前对着录音反复演练三遍控制语速。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "答辩",
+        "演讲",
+        "习惯"
+      ],
+      "days_ago": 21.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_006",
+      "content": "我记技术笔记习惯用双链卡片的方式，把概念拆成原子条目并标注出处，而不是堆砌长篇流水账。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "笔记",
+        "知识管理",
+        "偏好"
+      ],
+      "days_ago": 28.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 10.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_007",
+      "content": "周末想彻底放松的时候，我喜欢去老城区的独立书店点一杯手冲黑咖啡，安静翻一整个下午的科幻小说。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "爱好",
+        "阅读",
+        "周末"
+      ],
+      "days_ago": 16.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_008",
+      "content": "在团队协作中，我习惯先把接口契约和数据格式文档定清楚，再让各自并行编码，避免后期联调返工。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "工程",
+        "协作",
+        "规范"
+      ],
+      "days_ago": 35.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 11.0,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_009",
+      "content": "饮食上我平时比较清淡，不太能吃重辣和油腻的火锅，更喜欢粤式清蒸和菌菇汤底。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "饮食",
+        "偏好"
+      ],
+      "days_ago": 12.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_010",
+      "content": "每月发完助研津贴后，我会先把三成固定转进零钱通做应急储备，剩下的再按周预算花销。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "理财",
+        "储蓄",
+        "习惯"
+      ],
+      "days_ago": 20.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_011",
+      "content": "选修课和自学新领域时，我更看重有没有配套的开源实战代码仓库，纯听概念课往往记不牢。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "学习",
+        "开源",
+        "偏好"
+      ],
+      "days_ago": 15.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_012",
+      "content": "每次买电子产品之前，我都会把续航表现和静音散热排在外观颜值前面重点考察。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "数码",
+        "消费偏好"
+      ],
+      "days_ago": 11.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 4.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_013",
+      "content": "考研择校初步想法是报考武汉大学计算机学院的学术型硕士，正在搜集往年复试分数线。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "考研",
+        "择校"
+      ],
+      "days_ago": 86.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 86.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_014",
+      "content": "经过综合评估和联系导师，现在最终确定考研报考华南理工大学软件学院研究生，不再考虑武汉大学。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "考研",
+        "择校",
+        "目标"
+      ],
+      "days_ago": 2.0,
+      "recall_count": 5,
+      "last_recalled_days_ago": 1.0,
+      "stability": 2.5
+    },
+    {
+      "id": "mem_015",
+      "content": "以前写Web后端服务时一直主力使用Java Spring Boot框架搭配MyBatis做持久化开发。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "后端",
+        "技术栈"
+      ],
+      "days_ago": 82.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 82.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_016",
+      "content": "现在项目后端已经全面转向Python FastAPI异步框架开发，接口文档自动生成效率高很多。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "后端",
+        "技术栈",
+        "Python"
+      ],
+      "days_ago": 1.5,
+      "recall_count": 4,
+      "last_recalled_days_ago": 1.0,
+      "stability": 2.2
+    },
+    {
+      "id": "mem_017",
+      "content": "目前住在大学城南区五号楼的四人间本科宿舍，楼下紧邻主干道晚上有点吵。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "住宿",
+        "生活"
+      ],
+      "days_ago": 78.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 78.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_018",
+      "content": "已经搬离四人间宿舍，现在住进校外青枫公寓合租单间，步行到实验室只需十分钟且安静很多。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "住宿",
+        "生活"
+      ],
+      "days_ago": 3.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 1.5,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_019",
+      "content": "这段时间作息很不规律，经常凌晨两点才睡，第二天上午十点左右才迷迷糊糊起床。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "作息",
+        "生活"
+      ],
+      "days_ago": 85.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 85.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_020",
+      "content": "现在已经稳定执行早睡早起作息，每晚十一点半准时熄灯，早上六点半起床开始复习。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "作息",
+        "习惯"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 5,
+      "last_recalled_days_ago": 0.5,
+      "stability": 2.5
+    },
+    {
+      "id": "mem_021",
+      "content": "正在一家互联网初创公司做远程前端切图实习，每周需要交付三个静态活动页面。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "实习",
+        "工作"
+      ],
+      "days_ago": 75.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 75.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_022",
+      "content": "已经正式结束远程前端实习，目前全职投入校内实验室的智能体长期记忆系统研发工作。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "实习",
+        "科研",
+        "项目"
+      ],
+      "days_ago": 2.5,
+      "recall_count": 4,
+      "last_recalled_days_ago": 1.0,
+      "stability": 2.2
+    },
+    {
+      "id": "mem_023",
+      "content": "最初打算把毕业研究方向定在计算机视觉领域的工业缺陷目标检测算法。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "研究方向",
+        "视觉"
+      ],
+      "days_ago": 88.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 88.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_024",
+      "content": "现在研究方向已明确锁定在大语言模型长期记忆机制与多信号混合检索系统。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "研究方向",
+        "大模型",
+        "记忆系统"
+      ],
+      "days_ago": 2.0,
+      "recall_count": 6,
+      "last_recalled_days_ago": 0.5,
+      "stability": 2.8
+    },
+    {
+      "id": "mem_025",
+      "content": "背考研英语单词目前是用厚纸质词汇书按字母A到Z顺序逐页默写记忆。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "英语",
+        "考研",
+        "学习"
+      ],
+      "days_ago": 72.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 72.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_026",
+      "content": "现在背考研英语单词已经放弃纸质顺序书，改用墨墨背单词配合真题阅读语境高频复现。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "英语",
+        "考研",
+        "学习"
+      ],
+      "days_ago": 3.5,
+      "recall_count": 3,
+      "last_recalled_days_ago": 1.5,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_027",
+      "content": "记忆系统原型第一版打算在Docker里部署分布式Milvus集群作为底层向量存储。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "架构",
+        "向量数据库"
+      ],
+      "days_ago": 80.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 80.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_028",
+      "content": "为了实现零运维和轻量级本地持久化，记忆存储引擎已经替换为嵌入式ChromaDB方案。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "架构",
+        "向量数据库",
+        "ChromaDB"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 5,
+      "last_recalled_days_ago": 0.5,
+      "stability": 2.5
+    },
+    {
+      "id": "mem_029",
+      "content": "平时在工位写代码用的是有线青轴机械键盘，敲击手感清脆但按键声音偏大。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "外设",
+        "键盘"
+      ],
+      "days_ago": 70.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 70.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_030",
+      "content": "现在主力输入设备换成了一把静音红轴无线矮轴键盘，在图书馆和实验室敲字都不会吵到别人。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "外设",
+        "键盘"
+      ],
+      "days_ago": 4.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 2.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_031",
+      "content": "健身房训练计划是每周三次大重量杠铃深蹲和硬拉，想快速冲刺增肌维度。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "健身",
+        "运动"
+      ],
+      "days_ago": 84.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 84.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_032",
+      "content": "出于腰椎保护和备考精力考虑，现在健身方案已改成慢跑有氧配合核心自重拉伸训练。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "健身",
+        "运动"
+      ],
+      "days_ago": 2.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 1.0,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_033",
+      "content": "项目里的对话大模型接口最初全部走本地Ollama部署的量化小模型进行推理。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "LLM",
+        "部署"
+      ],
+      "days_ago": 68.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 68.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_034",
+      "content": "当前系统默认大模型推理通道已经升级为OpenCode Go云端网关，并保留多供应商自动回退机制。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "LLM",
+        "部署",
+        "OpenCode"
+      ],
+      "days_ago": 0.5,
+      "recall_count": 5,
+      "last_recalled_days_ago": 0.5,
+      "stability": 2.5
+    },
+    {
+      "id": "mem_035",
+      "content": "以前所有课程讲义和科研文献摘录都存在印象笔记云端账号里。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "笔记",
+        "工具"
+      ],
+      "days_ago": 76.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 76.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_036",
+      "content": "现在个人知识库和论文精读资料已经全部迁移到Obsidian本地Markdown仓库进行Git同步。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "笔记",
+        "工具",
+        "Obsidian"
+      ],
+      "days_ago": 3.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 1.0,
+      "stability": 2.2
+    },
+    {
+      "id": "mem_037",
+      "content": "平时复习备考经常去旧教学楼一楼公共自习室占座，但那里的电源插座经常不够用。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "自习",
+        "学习地点"
+      ],
+      "days_ago": 65.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 65.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_038",
+      "content": "现在每天固定去新图书馆四楼东侧研习区复习，每个工位都配有独立电源插座和护眼台灯。",
+      "layer": "episodic",
+      "importance": 5,
+      "tags": [
+        "自习",
+        "学习地点"
+      ],
+      "days_ago": 1.5,
+      "recall_count": 3,
+      "last_recalled_days_ago": 1.0,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_039",
+      "content": "系统演示前端第一版是用Streamlit单文件脚本快速搭建出来的简易原型。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "前端",
+        "架构"
+      ],
+      "days_ago": 74.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 74.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_040",
+      "content": "演示前端现在正在全面升级为React加Vite现代化单页应用，通过FastAPI对接SSE流式输出。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "前端",
+        "架构",
+        "React"
+      ],
+      "days_ago": 1.0,
+      "recall_count": 4,
+      "last_recalled_days_ago": 0.5,
+      "stability": 2.2
+    },
+    {
+      "id": "mem_041",
+      "content": "之前按照往届学长经验，以为本科毕业论文初稿到五月中旬提交给指导老师就来得及。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "毕业论文",
+        "截止时间"
+      ],
+      "days_ago": 64.0,
+      "recall_count": 0,
+      "last_recalled_days_ago": 64.0,
+      "stability": 1.0
+    },
+    {
+      "id": "mem_042",
+      "content": "学院最新教务通知提前了答辩节奏，本科毕业论文完整初稿必须在四月十五日前定稿上交。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "毕业论文",
+        "截止时间"
+      ],
+      "days_ago": 2.0,
+      "recall_count": 5,
+      "last_recalled_days_ago": 1.0,
+      "stability": 2.5
+    },
+    {
+      "id": "mem_043",
+      "content": "【硬性健康约束】我对海鲜虾蟹严重过敏，一旦误食会引发急性荨麻疹，任何聚餐和外卖都必须彻底避开甲壳类食材。",
+      "layer": "semantic",
+      "importance": 10,
+      "tags": [
+        "健康",
+        "过敏",
+        "硬约束"
+      ],
+      "days_ago": 15.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_044",
+      "content": "中午路过二食堂海鲜窗口看到排了很长的队，最后随便买了个葱油拌面回宿舍吃。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "食堂",
+        "饮食"
+      ],
+      "days_ago": 15.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_045",
+      "content": "【安全底线】绝对不能把任何API密钥或个人证件号码提交到公开Git仓库，敏感配置一律存放在本地忽略文件中。",
+      "layer": "semantic",
+      "importance": 10,
+      "tags": [
+        "安全",
+        "Git",
+        "硬约束"
+      ],
+      "days_ago": 16.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_046",
+      "content": "昨天给Git终端换了个深蓝配色主题，顺便吐槽了一下校园网克隆仓库时网速有点波动。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "Git"
+      ],
+      "days_ago": 16.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_047",
+      "content": "【预算硬约束】今年暑期租房加生活费每月总支出绝不能超过三千二百元，必须严格守住这个月度开销红线。",
+      "layer": "semantic",
+      "importance": 9,
+      "tags": [
+        "预算",
+        "财务",
+        "硬约束"
+      ],
+      "days_ago": 14.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_048",
+      "content": "傍晚路过商业街看到一家新开的法式甜品店装修挺好看，感觉里面消费应该不便宜。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "消费"
+      ],
+      "days_ago": 14.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_049",
+      "content": "【运动禁忌】左膝半月板曾经轻微拉伤，康复医生明确嘱咐严禁做高冲击折返跳和陡坡下山跑。",
+      "layer": "semantic",
+      "importance": 9,
+      "tags": [
+        "健康",
+        "膝盖",
+        "运动禁忌"
+      ],
+      "days_ago": 17.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_050",
+      "content": "晚饭后在操场散步时看到好几个同学在打半场街球，围观的人不少气氛挺热闹。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "操场",
+        "运动"
+      ],
+      "days_ago": 17.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_051",
+      "content": "【科研铁律】所有论文对比实验和消融评测必须在临时隔离沙箱中运行，严禁读写或污染生产记忆库文件。",
+      "layer": "semantic",
+      "importance": 10,
+      "tags": [
+        "科研",
+        "评测",
+        "硬约束"
+      ],
+      "days_ago": 13.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_052",
+      "content": "下午顺手整理了一下实验记录本的封面贴纸，顺便换了一支零点五毫米的蓝色中性笔。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "文具",
+        "实验"
+      ],
+      "days_ago": 13.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_053",
+      "content": "【核心人生目标】2027年考研初试数学一目标必须冲刺130分以上，专业课408不能低于115分，这是今年最高优先级。",
+      "layer": "semantic",
+      "importance": 10,
+      "tags": [
+        "考研",
+        "核心目标"
+      ],
+      "days_ago": 18.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_054",
+      "content": "考研自习室走廊里的饮水机今天好像坏了，大家都在排队去隔壁教学楼接热水。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "自习室",
+        "考研"
+      ],
+      "days_ago": 18.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_055",
+      "content": "【重要日程】十月十二日必须回老家参加外婆八十大寿家庭聚会，那两天不能安排任何出差或线上答辩。",
+      "layer": "episodic",
+      "importance": 9,
+      "tags": [
+        "家庭",
+        "日程",
+        "硬约束"
+      ],
+      "days_ago": 19.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_056",
+      "content": "昨晚和家里视频闲聊了十分钟，听说老家那边最近连续下了三天毛毛雨。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "家庭",
+        "天气"
+      ],
+      "days_ago": 19.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_057",
+      "content": "【数据安全规则】毕业论文和核心代码每天收工前必须同步加密备份到私有云盘和移动硬盘两处，防止硬盘故障丢稿。",
+      "layer": "semantic",
+      "importance": 9,
+      "tags": [
+        "备份",
+        "毕业论文",
+        "硬约束"
+      ],
+      "days_ago": 12.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_058",
+      "content": "刚买了一张深灰色皮革桌垫，放笔记本电脑和毕业论文打印稿看起来整洁了不少。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "桌面",
+        "毕业论文"
+      ],
+      "days_ago": 12.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_059",
+      "content": "【作息硬约束】下午三点以后绝对不能喝含咖啡因的浓茶或美式咖啡，否则当晚一定会失眠到凌晨三点。",
+      "layer": "semantic",
+      "importance": 9,
+      "tags": [
+        "作息",
+        "咖啡因",
+        "硬约束"
+      ],
+      "days_ago": 15.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_060",
+      "content": "楼下便利店今天冰拿铁买一送一，午休时间好多同学都在收银台排队。",
+      "layer": "episodic",
+      "importance": 2,
+      "tags": [
+        "闲聊",
+        "咖啡"
+      ],
+      "days_ago": 15.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_061",
+      "content": "【复试核心策略】导师面试时必须重点阐述五信号混合检索公式、真实消融实验对比和隔离沙箱架构三大创新亮点。",
+      "layer": "semantic",
+      "importance": 9,
+      "tags": [
+        "复试",
+        "答辩策略",
+        "核心目标"
+      ],
+      "days_ago": 11.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_062",
+      "content": "刚才路过校门口打印店顺便问了一下彩色胶装简历的价格，老板说十份起印可以打九折。",
+      "layer": "episodic",
+      "importance": 3,
+      "tags": [
+        "闲聊",
+        "打印",
+        "复试"
+      ],
+      "days_ago": 11.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_063",
+      "content": "我发邮件联系了华南理工大学软件学院的陈志明副教授，申请加入他的知识图谱与记忆增强检索课题组。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "导师",
+        "课题组"
+      ],
+      "days_ago": 24.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_064",
+      "content": "每周三晚上七点半在B7楼302室举行学术例会，要求全体成员提前两小时上传周报幻灯片。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "组会",
+        "日程"
+      ],
+      "days_ago": 23.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_065",
+      "content": "因为周三晚间必须准时赶去B7楼302室做汇报，我把原来的羽毛球双打训练固定调整到了周五晚上。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "羽毛球",
+        "日程调整"
+      ],
+      "days_ago": 22.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_066",
+      "content": "我和周明轩、林思雨组队报名了全国大学生星火杯大模型应用创新赛，我负责底层检索引擎开发。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "比赛",
+        "团队"
+      ],
+      "days_ago": 30.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 10.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_067",
+      "content": "三人小组敲定的参赛作品是基于混合检索的门诊病历问答助手，约定用Notion看板同步每日里程碑。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "医疗问答",
+        "项目协作"
+      ],
+      "days_ago": 29.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 10.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_068",
+      "content": "为保障那套病历问答助手的隐私合规，我们额外加入了本地脱敏中间件，把患者姓名和住院号全部替换为哈希占位符。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "隐私保护",
+        "脱敏"
+      ],
+      "days_ago": 27.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 11.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_069",
+      "content": "学院机房给我的毕业设计分配了一台编号为A100-Box-07的共享训练工作站，需要通过校园网跳板机登录。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "服务器",
+        "算力"
+      ],
+      "days_ago": 26.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_070",
+      "content": "那台主机每天凌晨两点到四点会执行定时磁盘清理，临时目录 /tmp/runs 下超过三天的模型权重会被直接清空。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "运维",
+        "清理策略"
+      ],
+      "days_ago": 25.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_071",
+      "content": "吸取上次模型权重被定时清理删掉的教训，我写了个crontab脚本每晚十一点半自动把检查点同步到 /mnt/nas_backup。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "脚本",
+        "备份"
+      ],
+      "days_ago": 24.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_072",
+      "content": "上个月在广东省口腔医院挂了赵海峰主任的专家号，拔掉了右下颌一颗横生阻生智齿。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "医疗",
+        "口腔"
+      ],
+      "days_ago": 40.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 18.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_073",
+      "content": "术后拆线前那七天只能吃常温流食和蒸蛋羹，每天三餐后必须用氯己定漱口水轻柔含漱防止创口发炎。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "恢复",
+        "医嘱"
+      ],
+      "days_ago": 39.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 18.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_074",
+      "content": "正好因为术后卧床静养不能剧烈运动，我趁那七天把拖延已久的《深度学习花书》前六章系统精读了一遍。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "阅读",
+        "深度学习"
+      ],
+      "days_ago": 36.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 16.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_075",
+      "content": "我收到了浙江大学玉泉校区人工智能暑期夏令营的入营通知，计划七月上旬坐高铁前往杭州。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "夏令营",
+        "杭州"
+      ],
+      "days_ago": 20.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 7.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_076",
+      "content": "已经在玉泉北门附近的青旅预订了四晚床位，从住处步行到教七报告厅只需要六分钟。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "住宿预订",
+        "行程"
+      ],
+      "days_ago": 19.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_077",
+      "content": "趁着那四天营期结束后的最后一个下午，我还约了在西湖区工作的表姐一起去灵隐寺附近吃素面。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "亲友",
+        "行程"
+      ],
+      "days_ago": 18.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_078",
+      "content": "记忆检索系统的本地向量嵌入模型固定选用 BAAI/bge-m3，输出1024维稠密向量并启用MD5本地缓存。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "模型",
+        "BGE-M3",
+        "嵌入"
+      ],
+      "days_ago": 12.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_079",
+      "content": "之前也对比评测过 text-embedding-3-small 和 m3e-base 两个嵌入模型，但中文长句区分度不如现有方案。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "模型",
+        "对比"
+      ],
+      "days_ago": 13.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_080",
+      "content": "实验室深度学习环境的显卡驱动和工具链锁定为 RTX 4090 搭配 CUDA 12.4 与 PyTorch 2.4.1，避免算子不兼容。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "硬件",
+        "CUDA",
+        "PyTorch"
+      ],
+      "days_ago": 10.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 4.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_081",
+      "content": "宿舍旧台式机上还装着 RTX 3060 和 CUDA 11.8 环境，平时只用来跑轻量级数据预处理脚本。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "硬件",
+        "CUDA"
+      ],
+      "days_ago": 11.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_082",
+      "content": "这学期重点跟学了斯坦福公开课 CS224N 的注意力机制和检索增强章节，并独立复现了全部课后作业。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "课程",
+        "CS224N",
+        "NLP"
+      ],
+      "days_ago": 17.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_083",
+      "content": "上学期看过一点斯坦福公开课 CS231N 的卷积网络基础视频，不过后来重心转向语言模型就没继续跟完。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "课程",
+        "CS231N",
+        "CV"
+      ],
+      "days_ago": 18.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 8.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_084",
+      "content": "开源推理压测时我在 GPU-Node-04 上部署了 vLLM-0.6.2 来运行 Qwen2.5-7B-Instruct，吞吐量达到每秒1850词元。",
+      "layer": "episodic",
+      "importance": 8,
+      "tags": [
+        "推理",
+        "vLLM",
+        "Qwen2.5"
+      ],
+      "days_ago": 9.0,
+      "recall_count": 3,
+      "last_recalled_days_ago": 3.0,
+      "stability": 1.9
+    },
+    {
+      "id": "mem_085",
+      "content": "另一台服务器 GPU-Node-02 跑着 Llama-3.1-8B-Instruct 做基线对比测试，主要用来校验英文指令遵循率。",
+      "layer": "episodic",
+      "importance": 6,
+      "tags": [
+        "推理",
+        "Llama",
+        "基线"
+      ],
+      "days_ago": 10.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 5.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_086",
+      "content": "向量数据库 ChromaDB 1.5.9 的近邻索引参数配置为 HNSW M=16、ef_construction=200，余弦检索延迟低于8毫秒。",
+      "layer": "semantic",
+      "importance": 7,
+      "tags": [
+        "ChromaDB",
+        "HNSW",
+        "参数"
+      ],
+      "days_ago": 15.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 6.0,
+      "stability": 1.6
+    },
+    {
+      "id": "mem_087",
+      "content": "写计算机网络协议大作业时专门查阅了 RFC-9110 中关于HTTP条件请求和状态码语义的规范条款。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "协议",
+        "RFC-9110",
+        "网络"
+      ],
+      "days_ago": 22.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 9.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_088",
+      "content": "网络安全选修课案例报告我选的是 XZ Utils 供应链后门漏洞 CVE-2024-3094，整理了完整攻击时间线。",
+      "layer": "episodic",
+      "importance": 7,
+      "tags": [
+        "安全",
+        "CVE-2024-3094"
+      ],
+      "days_ago": 26.0,
+      "recall_count": 1,
+      "last_recalled_days_ago": 11.0,
+      "stability": 1.3
+    },
+    {
+      "id": "mem_089",
+      "content": "微调实验统一采用 LoRA r=16、alpha=32 超参数配置，并在内部评测标签 GDUT-2027-MEM 上记录全部消融日志。",
+      "layer": "semantic",
+      "importance": 8,
+      "tags": [
+        "LoRA",
+        "GDUT-2027-MEM",
+        "微调"
+      ],
+      "days_ago": 8.0,
+      "recall_count": 2,
+      "last_recalled_days_ago": 3.0,
+      "stability": 1.6
+    }
+  ],
+  "edges": [
+    {
+      "source": "mem_063",
+      "target": "mem_064",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_064",
+      "target": "mem_065",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_066",
+      "target": "mem_067",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_067",
+      "target": "mem_068",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_069",
+      "target": "mem_070",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_070",
+      "target": "mem_071",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_072",
+      "target": "mem_073",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_073",
+      "target": "mem_074",
+      "relation": "causes",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_075",
+      "target": "mem_076",
+      "relation": "elaborates",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_076",
+      "target": "mem_077",
+      "relation": "related",
+      "weight": 0.95
+    },
+    {
+      "source": "mem_014",
+      "target": "mem_063",
+      "relation": "related",
+      "weight": 0.85
+    },
+    {
+      "source": "mem_024",
+      "target": "mem_066",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_057",
+      "target": "mem_071",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_002",
+      "target": "mem_074",
+      "relation": "related",
+      "weight": 0.75
+    },
+    {
+      "source": "mem_042",
+      "target": "mem_069",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_014",
+      "target": "mem_013",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_016",
+      "target": "mem_015",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_018",
+      "target": "mem_017",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_020",
+      "target": "mem_019",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_024",
+      "target": "mem_023",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_028",
+      "target": "mem_027",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_034",
+      "target": "mem_033",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_042",
+      "target": "mem_041",
+      "relation": "contradicts",
+      "weight": 0.4
+    },
+    {
+      "source": "mem_001",
+      "target": "mem_032",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_001",
+      "target": "mem_049",
+      "relation": "related",
+      "weight": 0.75
+    },
+    {
+      "source": "mem_004",
+      "target": "mem_020",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_005",
+      "target": "mem_061",
+      "relation": "related",
+      "weight": 0.85
+    },
+    {
+      "source": "mem_006",
+      "target": "mem_036",
+      "relation": "elaborates",
+      "weight": 0.85
+    },
+    {
+      "source": "mem_008",
+      "target": "mem_016",
+      "relation": "related",
+      "weight": 0.75
+    },
+    {
+      "source": "mem_009",
+      "target": "mem_043",
+      "relation": "related",
+      "weight": 0.75
+    },
+    {
+      "source": "mem_010",
+      "target": "mem_047",
+      "relation": "related",
+      "weight": 0.85
+    },
+    {
+      "source": "mem_011",
+      "target": "mem_082",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_020",
+      "target": "mem_059",
+      "relation": "causes",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_024",
+      "target": "mem_078",
+      "relation": "elaborates",
+      "weight": 0.85
+    },
+    {
+      "source": "mem_078",
+      "target": "mem_079",
+      "relation": "related",
+      "weight": 0.7
+    },
+    {
+      "source": "mem_028",
+      "target": "mem_086",
+      "relation": "elaborates",
+      "weight": 0.88
+    },
+    {
+      "source": "mem_080",
+      "target": "mem_081",
+      "relation": "related",
+      "weight": 0.7
+    },
+    {
+      "source": "mem_080",
+      "target": "mem_084",
+      "relation": "related",
+      "weight": 0.8
+    },
+    {
+      "source": "mem_084",
+      "target": "mem_085",
+      "relation": "related",
+      "weight": 0.72
+    },
+    {
+      "source": "mem_082",
+      "target": "mem_083",
+      "relation": "related",
+      "weight": 0.7
+    },
+    {
+      "source": "mem_051",
+      "target": "mem_089",
+      "relation": "related",
+      "weight": 0.82
+    },
+    {
+      "source": "mem_045",
+      "target": "mem_088",
+      "relation": "related",
+      "weight": 0.72
+    }
+  ],
+  "queries": [
+    {
+      "sample_id": "clm_sem_01",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "用户早上通过什么体能锻炼来保持全天头脑清醒？",
+      "ground_truth_ids": [
+        "mem_001"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_02",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "看国外学术文献时一般按怎样的浏览顺序来抓重点？",
+      "ground_truth_ids": [
+        "mem_002"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_03",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "排查棘手程序故障卡壳时，用户会用什么方式缓解思路阻塞？",
+      "ground_truth_ids": [
+        "mem_003"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_04",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "用户如何拆分繁重工作并隔绝外界消息干扰？",
+      "ground_truth_ids": [
+        "mem_004"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_05",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "上台作报告前为了克服怯场，通常会做什么准备？",
+      "ground_truth_ids": [
+        "mem_005"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_06",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "整理专业知识时，用户倾向于哪种结构化记录风格？",
+      "ground_truth_ids": [
+        "mem_006"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_07",
+      "category": "semantic",
+      "difficulty": "easy",
+      "query": "休息日想要放空减压时，最爱去哪里消磨时光？",
+      "ground_truth_ids": [
+        "mem_007"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_08",
+      "category": "semantic",
+      "difficulty": "hard",
+      "query": "多人联合开发软件时，如何降低后期对接冲突的风险？",
+      "ground_truth_ids": [
+        "mem_008"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_09",
+      "category": "semantic",
+      "difficulty": "easy",
+      "query": "日常用餐口味有什么喜好和不太适应的菜系？",
+      "ground_truth_ids": [
+        "mem_009"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_10",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "拿到补贴收入之后，平时是怎么规划存钱与消费比例的？",
+      "ground_truth_ids": [
+        "mem_010"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_11",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "接触陌生技术方向时，什么样的教学资源最能帮用户学扎实？",
+      "ground_truth_ids": [
+        "mem_011"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_12",
+      "category": "semantic",
+      "difficulty": "easy",
+      "query": "选购硬件装备时最优先看重哪些实用特性？",
+      "ground_truth_ids": [
+        "mem_012"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_13",
+      "category": "semantic",
+      "difficulty": "hard",
+      "query": "在医疗问答系统里如何避免泄露病人的个人身份资料？",
+      "ground_truth_ids": [
+        "mem_068"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_14",
+      "category": "semantic",
+      "difficulty": "medium",
+      "query": "避免机房算力机器自动清盘导致训练成果丢失的办法是什么？",
+      "ground_truth_ids": [
+        "mem_071"
+      ]
+    },
+    {
+      "sample_id": "clm_sem_15",
+      "category": "semantic",
+      "difficulty": "hard",
+      "query": "为何系统舍弃了重量级分布式向量引擎而选择本地嵌入式组件？",
+      "ground_truth_ids": [
+        "mem_028"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_01",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "现在考研报考的目标院校和学院确定是哪一所？",
+      "ground_truth_ids": [
+        "mem_014"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_02",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "目前项目后端开发主力使用什么语言和框架？",
+      "ground_truth_ids": [
+        "mem_016"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_03",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "现在住在哪里，居住环境怎么样？",
+      "ground_truth_ids": [
+        "mem_018"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_04",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "最近的每日睡眠和起床作息时间是怎样的？",
+      "ground_truth_ids": [
+        "mem_020"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_05",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "当前实习或校内研发的工作状态是什么？",
+      "ground_truth_ids": [
+        "mem_022"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_06",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "现在最终确定的研究生科研方向是什么？",
+      "ground_truth_ids": [
+        "mem_024"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_07",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "目前考研英语词汇采用什么方法背诵？",
+      "ground_truth_ids": [
+        "mem_026"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_08",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "记忆系统当前采用的底层向量存储方案是什么？",
+      "ground_truth_ids": [
+        "mem_028"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_09",
+      "category": "temporal",
+      "difficulty": "easy",
+      "query": "现在平时写代码用的键盘是什么轴体？",
+      "ground_truth_ids": [
+        "mem_030"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_10",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "现在的健身锻炼方式调整成了什么方案？",
+      "ground_truth_ids": [
+        "mem_032"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_11",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "项目目前默认调用的大模型推理接口是哪个通道？",
+      "ground_truth_ids": [
+        "mem_034"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_12",
+      "category": "temporal",
+      "difficulty": "easy",
+      "query": "个人知识库和科研笔记现在主要存放在哪个软件里？",
+      "ground_truth_ids": [
+        "mem_036"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_13",
+      "category": "temporal",
+      "difficulty": "easy",
+      "query": "最近每天固定在学校哪个位置自习复习？",
+      "ground_truth_ids": [
+        "mem_038"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_14",
+      "category": "temporal",
+      "difficulty": "medium",
+      "query": "系统演示前端界面现在采用什么技术栈重构？",
+      "ground_truth_ids": [
+        "mem_040"
+      ]
+    },
+    {
+      "sample_id": "clm_tmp_15",
+      "category": "temporal",
+      "difficulty": "hard",
+      "query": "本科毕业论文完整初稿的最新提交截止日期是哪一天？",
+      "ground_truth_ids": [
+        "mem_042"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_01",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "海鲜和日常饮食方面最需要严格注意什么？",
+      "ground_truth_ids": [
+        "mem_043"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_02",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "使用Git仓库管理项目代码时有哪些绝对不能碰的红线？",
+      "ground_truth_ids": [
+        "mem_045"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_03",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "租房和每月生活消费开销上有什么必须守住的限制？",
+      "ground_truth_ids": [
+        "mem_047"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_04",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "平时运动锻炼时，身体伤病方面有什么禁忌事项？",
+      "ground_truth_ids": [
+        "mem_049"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_05",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "开展科研实验和系统评测时必须遵循什么原则？",
+      "ground_truth_ids": [
+        "mem_051"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_06",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "关于考研备考，今年最重要的核心分数目标是什么？",
+      "ground_truth_ids": [
+        "mem_053"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_07",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "老家家庭事务里有什么必须预留出来、不能冲突的日程？",
+      "ground_truth_ids": [
+        "mem_055"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_08",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "毕业论文和代码文档管理方面有什么必须执行的安全措施？",
+      "ground_truth_ids": [
+        "mem_057"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_09",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "喝咖啡和提神饮品方面有什么必须严格控制的时间规定？",
+      "ground_truth_ids": [
+        "mem_059"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_10",
+      "category": "importance",
+      "difficulty": "medium",
+      "query": "准备复试面试时，最需要重点向导师展示哪些核心内容？",
+      "ground_truth_ids": [
+        "mem_061"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_11",
+      "category": "importance",
+      "difficulty": "hard",
+      "query": "关于实验室和本地开发环境，哪套GPU工具链是正式锁定的核心配置？",
+      "ground_truth_ids": [
+        "mem_080"
+      ]
+    },
+    {
+      "sample_id": "clm_imp_12",
+      "category": "importance",
+      "difficulty": "hard",
+      "query": "在向量嵌入模型选型中，当前正式固定使用的核心模型是哪一个？",
+      "ground_truth_ids": [
+        "mem_078"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_01",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "陈志明副教授课题组的学术例会安排在每周什么时间、哪个教室？",
+      "ground_truth_ids": [
+        "mem_064"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_02",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "因为加入陈志明副教授的课题组参加周三例会，我的哪项运动训练改到了周五？",
+      "ground_truth_ids": [
+        "mem_065"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_03",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "联系陈志明副教授后，每周去B7楼302室开会前需要提前提交什么材料？",
+      "ground_truth_ids": [
+        "mem_064"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_04",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "我和周明轩、林思雨参加星火杯大赛最终敲定的参赛题目和协作工具是什么？",
+      "ground_truth_ids": [
+        "mem_067"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_05",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "周明轩、林思雨和我一起做的星火杯项目，采用了什么隐私脱敏手段？",
+      "ground_truth_ids": [
+        "mem_068"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_06",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "我们用Notion看板推进的门诊病历问答助手，原本是哪个大赛的参赛团队作品？",
+      "ground_truth_ids": [
+        "mem_066"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_07",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "学院机房分配的 A100-Box-07 工作站有什么凌晨磁盘清理风险？",
+      "ground_truth_ids": [
+        "mem_070"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_08",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "针对 A100-Box-07 共享训练工作站的权重丢失风险，我写了什么自动备份方案？",
+      "ground_truth_ids": [
+        "mem_071"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_09",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "每天凌晨两点自动清空 /tmp/runs 目录的那台机器，具体编号是什么、怎么登录？",
+      "ground_truth_ids": [
+        "mem_069"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_10",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "找广东省口腔医院赵海峰主任拔完阻生智齿后，术后七天饮食和漱口有什么医嘱？",
+      "ground_truth_ids": [
+        "mem_073"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_11",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "在广东省口腔医院找赵海峰主任拔完智齿静养期间，我顺便读完了哪本技术书？",
+      "ground_truth_ids": [
+        "mem_074"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_12",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "每天用氯己定漱口水含漱、只能吃流食的那次恢复期，对应的是哪家医院哪位主任做的手术？",
+      "ground_truth_ids": [
+        "mem_072"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_13",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "去参加浙江大学玉泉校区人工智能暑期夏令营，住宿订在哪里、离报告厅多远？",
+      "ground_truth_ids": [
+        "mem_076"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_14",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "浙江大学玉泉校区人工智能夏令营结束后的最后一个下午，我约了谁去哪里吃饭？",
+      "ground_truth_ids": [
+        "mem_077"
+      ]
+    },
+    {
+      "sample_id": "clm_grp_15",
+      "category": "multi_hop_graph",
+      "difficulty": "hard",
+      "query": "玉泉北门青旅预订四晚床位，是为了参加哪个高校的什么活动？",
+      "ground_truth_ids": [
+        "mem_075"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_01",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "BAAI/bge-m3 向量模型的输出维度和缓存方式是什么？",
+      "ground_truth_ids": [
+        "mem_078"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_02",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "对比评测过的 text-embedding-3-small 和 m3e-base 表现如何？",
+      "ground_truth_ids": [
+        "mem_079"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_03",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "RTX 4090 上配置的 CUDA 12.4 和 PyTorch 2.4.1 环境用于哪里？",
+      "ground_truth_ids": [
+        "mem_080"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_04",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "装有 RTX 3060 和 CUDA 11.8 的电脑平时主要做什么？",
+      "ground_truth_ids": [
+        "mem_081"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_05",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "公开课 CS224N 我重点学习了哪些章节？",
+      "ground_truth_ids": [
+        "mem_082"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_06",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "之前看过的 CS231N 课程进度怎么样？",
+      "ground_truth_ids": [
+        "mem_083"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_07",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "GPU-Node-04 上用 vLLM-0.6.2 部署 Qwen2.5-7B-Instruct 的吞吐量是多少？",
+      "ground_truth_ids": [
+        "mem_084"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_08",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "GPU-Node-02 上运行的 Llama-3.1-8B-Instruct 用来测试什么？",
+      "ground_truth_ids": [
+        "mem_085"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_09",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "ChromaDB 1.5.9 的 HNSW M=16 和 ef_construction=200 参数延迟表现如何？",
+      "ground_truth_ids": [
+        "mem_086"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_10",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "查阅 RFC-9110 文档是为了研究哪方面的网络协议规范？",
+      "ground_truth_ids": [
+        "mem_087"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_11",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "安全课分析的 CVE-2024-3094 漏洞属于哪个开源组件？",
+      "ground_truth_ids": [
+        "mem_088"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_12",
+      "category": "lexical_proper_noun",
+      "difficulty": "easy",
+      "query": "标签 GDUT-2027-MEM 对应的 LoRA r=16 微调参数配置是什么？",
+      "ground_truth_ids": [
+        "mem_089"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_13",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "编号 A100-Box-07 的服务器如何访问？",
+      "ground_truth_ids": [
+        "mem_069"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_14",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "B7楼302室每周几点开例会？",
+      "ground_truth_ids": [
+        "mem_064"
+      ]
+    },
+    {
+      "sample_id": "clm_lex_15",
+      "category": "lexical_proper_noun",
+      "difficulty": "medium",
+      "query": "crontab 脚本把检查点备份到 /mnt/nas_backup 的执行时间是几点？",
+      "ground_truth_ids": [
+        "mem_071"
+      ]
+    }
+  ]
+}

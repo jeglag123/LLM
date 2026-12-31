@@ -1,142 +1,330 @@
 """
-模块 H2: BenchmarkRunner — 公开基准评测运行器
+模块 H2: BenchmarkRunner — 科研级基准评测与消融实验运行器
 
 支持的基准数据集：
-  - LoCoMo (Long Context Memory Operations)
-  - LongMemEval-S (简化版)
+  - builtin / extended（轻量内置快速验证集）
+  - chinese_longmem（90天中文长期记忆五信号高区分度评测集）
+  - locomo_subset（LoCoMo 风格长程多会话评测子集）
+  - 自定义 JSON / JSONL 评测集
 
 评测指标：
-  - Recall@K (召回率)
+  - Recall@1 / Recall@5 / Recall@10
   - MRR (Mean Reciprocal Rank)
-  - NDCG (归一化折损累积增益)
-  - Token 效率 (token/正确回忆)
+  - NDCG@5 / NDCG@10
+  - Token 效率与平均检索延迟 (ms)
+  - 按查询类别统计的 category_breakdown
 
 设计原则：
-  - 基准加载与评测逻辑解耦
-  - 支持自定义基准格式
-  - 结果可导出为 JSON / CSV
+  - 强制临时沙箱隔离（不污染生产 data/chroma 与 data/memory_graph.json）
+  - 完整 8 组基线与单信号消融矩阵（含纯向量与纯 BM25 独立基线）
+  - 保持对旧数据集与既有调用签名的完全向后兼容
 """
 
 from __future__ import annotations
 
-import json
+import copy
 import csv
+import gc
+import json
 import logging
 import math
 import time
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timezone
+from collections import defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from tempfile import TemporaryDirectory
+from typing import Any, Optional
 
 import yaml
 
+from ..memory.forgetting import ForgettingMechanism
+from ..memory.graph import MemoryGraph
+from ..memory.storage import MemoryEntry, MemoryStore
+from ..retrieval.hybrid import HybridRetriever, RetrievalResult
+
 logger = logging.getLogger(__name__)
+
+_SIGNAL_WEIGHT_ATTRS: dict[str, str] = {
+    "semantic": "alpha",
+    "recency": "beta",
+    "importance": "gamma",
+    "graph_activation": "delta",
+    "bm25": "epsilon",
+}
+
+# 完整科研级 8 组消融与基线矩阵：(config_name, method_name, disabled_signals, mode)
+FULL_ABLATION_MATRIX: list[tuple[str, str, list[str], str]] = [
+    ("full", "ablation_full", [], "hybrid"),
+    ("no_semantic", "ablation_no_semantic", ["semantic"], "hybrid"),
+    ("no_recency", "ablation_no_recency", ["recency"], "hybrid"),
+    ("no_importance", "ablation_no_importance", ["importance"], "hybrid"),
+    ("no_graph", "ablation_no_graph", ["graph_activation"], "hybrid"),
+    ("no_bm25", "ablation_no_bm25", ["bm25"], "hybrid"),
+    (
+        "baseline_vector_only",
+        "baseline_vector_only",
+        ["recency", "importance", "graph_activation", "bm25"],
+        "hybrid",
+    ),
+    ("baseline_bm25_only", "baseline_bm25_only", [], "bm25_only"),
+]
+
+# 向后兼容的旧版 7 组消融矩阵（仅用于旧版 builtin 直接调用 run_ablation_study）
+LEGACY_ABLATION_MATRIX: list[tuple[str, str, list[str], str]] = [
+    ("full", "ablation_full", [], "hybrid"),
+    ("no_semantic", "ablation_no_semantic", ["semantic"], "hybrid"),
+    ("no_recency", "ablation_no_recency", ["recency"], "hybrid"),
+    ("no_importance", "ablation_no_importance", ["importance"], "hybrid"),
+    ("no_graph", "ablation_no_graph", ["graph_activation"], "hybrid"),
+    ("no_bm25", "ablation_no_bm25", ["bm25"], "hybrid"),
+    (
+        "only_semantic",
+        "ablation_only_semantic",
+        ["recency", "importance", "graph_activation", "bm25"],
+        "hybrid",
+    ),
+]
+
+
+@contextmanager
+def isolated_temp_directory(prefix: str = "longmem-benchmark-") -> Iterator[Path]:
+    """创建临时目录并在退出时重试清理（兼容 Windows 下 SQLite 句柄延迟释放）。"""
+    temporary = TemporaryDirectory(prefix=prefix)
+    try:
+        yield Path(temporary.name)
+    finally:
+        gc.collect()
+        for attempt in range(12):
+            try:
+                temporary.cleanup()
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in {32, 33} or attempt == 11:
+                    raise
+                gc.collect()
+                time.sleep(0.05 * (attempt + 1))
+
+
+def _close_store_safely(store: Optional[MemoryStore]) -> None:
+    """安全释放 ChromaDB 客户端及其底层 SQLite 句柄。"""
+    if store is None:
+        return
+    try:
+        client = getattr(store, "client", None)
+        close_fn = getattr(client, "close", None)
+        if callable(close_fn):
+            close_fn()
+    except Exception as exc:
+        logger.warning("关闭临时 ChromaDB 客户端失败: %s", exc)
+    collections = getattr(store, "collections", None)
+    if isinstance(collections, dict):
+        collections.clear()
+
+
+class _BM25OnlyRetriever:
+    """纯 BM25 词法检索基线包装器：严格仅由 BM25 召回与排序，不混入向量候选。"""
+
+    def __init__(self, retriever: HybridRetriever) -> None:
+        self._retriever = retriever
+
+    def retrieve(
+        self,
+        query: str,
+        top_k: Optional[int] = None,
+        final_k: int = 10,
+    ) -> list[RetrievalResult]:
+        """仅基于活跃记忆的 BM25 索引执行召回与排序。"""
+        sync_fn = getattr(self._retriever, "_sync_bm25_index", None)
+        if callable(sync_fn):
+            sync_fn()
+        bm25 = getattr(self._retriever, "_bm25", None)
+        store = getattr(self._retriever, "_store", None)
+        if bm25 is None or store is None:
+            return []
+
+        limit = final_k if final_k and final_k > 0 else 10
+        scores = bm25.score(query, top_k=limit)
+        results: list[RetrievalResult] = []
+        for doc_id, score in scores.items():
+            entry = store.get(doc_id)
+            if entry is None or entry.status != "active":
+                continue
+            results.append(
+                RetrievalResult(
+                    memory_id=entry.id,
+                    content=entry.content,
+                    layer=entry.layer,
+                    score_bm25=float(score),
+                    final_score=float(score),
+                    importance_raw=entry.importance,
+                    retrievability=entry.retrievability,
+                )
+            )
+            if len(results) >= limit:
+                break
+        return results
 
 
 @dataclass
 class BenchmarkMetrics:
-    """单次评测的指标集"""
+    """单次评测的完整指标集（含分维度 category_breakdown）。"""
+
     dataset_name: str = ""
     method_name: str = ""
     recall_at_1: float = 0.0
     recall_at_5: float = 0.0
     recall_at_10: float = 0.0
-    mrr: float = 0.0          # Mean Reciprocal Rank
+    mrr: float = 0.0
     ndcg_at_5: float = 0.0
     ndcg_at_10: float = 0.0
-    token_efficiency: float = 0.0   # token/正确回忆
-    avg_latency_ms: float = 0.0     # 平均延迟
+    token_efficiency: float = 0.0
+    avg_latency_ms: float = 0.0
     total_queries: int = 0
     timestamp: str = ""
+    category_breakdown: dict[str, dict[str, float | int]] = field(default_factory=dict)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
+        """序列化为可导出 JSON 的字典（含 num_queries 与 category_breakdown）。"""
         d = asdict(self)
-        d["recall_at_1"] = round(d["recall_at_1"], 4)
-        d["recall_at_5"] = round(d["recall_at_5"], 4)
-        d["recall_at_10"] = round(d["recall_at_10"], 4)
-        d["mrr"] = round(d["mrr"], 4)
-        d["ndcg_at_5"] = round(d["ndcg_at_5"], 4)
-        d["ndcg_at_10"] = round(d["ndcg_at_10"], 4)
-        d["token_efficiency"] = round(d["token_efficiency"], 2)
-        d["avg_latency_ms"] = round(d["avg_latency_ms"], 2)
+        d["recall_at_1"] = round(float(d["recall_at_1"]), 4)
+        d["recall_at_5"] = round(float(d["recall_at_5"]), 4)
+        d["recall_at_10"] = round(float(d["recall_at_10"]), 4)
+        d["mrr"] = round(float(d["mrr"]), 4)
+        d["ndcg_at_5"] = round(float(d["ndcg_at_5"]), 4)
+        d["ndcg_at_10"] = round(float(d["ndcg_at_10"]), 4)
+        d["token_efficiency"] = round(float(d["token_efficiency"]), 2)
+        d["avg_latency_ms"] = round(float(d["avg_latency_ms"]), 2)
+        d["num_queries"] = int(self.total_queries)
+
+        rounded_breakdown: dict[str, dict[str, float | int]] = {}
+        for category, stats in (self.category_breakdown or {}).items():
+            rounded_breakdown[category] = {
+                "num_queries": int(stats.get("num_queries", 0)),
+                "recall_at_1": round(float(stats.get("recall_at_1", 0.0)), 4),
+                "recall_at_5": round(float(stats.get("recall_at_5", 0.0)), 4),
+                "recall_at_10": round(float(stats.get("recall_at_10", 0.0)), 4),
+                "mrr": round(float(stats.get("mrr", 0.0)), 4),
+                "ndcg_at_5": round(float(stats.get("ndcg_at_5", 0.0)), 4),
+                "ndcg_at_10": round(float(stats.get("ndcg_at_10", 0.0)), 4),
+                "avg_latency_ms": round(float(stats.get("avg_latency_ms", 0.0)), 2),
+            }
+        d["category_breakdown"] = rounded_breakdown
         return d
 
 
 @dataclass
 class QuerySample:
-    """单个评测样本"""
+    """单个评测查询样本。"""
+
     sample_id: str = ""
     query: str = ""
-    ground_truth_ids: list[str] = field(default_factory=list)   # 正确答案的记忆 ID 列表
-    context: str = ""           # 前文上下文（可选）
-    difficulty: str = "medium"  # easy | medium | hard
+    ground_truth_ids: list[str] = field(default_factory=list)
+    context: str = ""
+    difficulty: str = "medium"
+    category: str = "general"
 
 
 class BenchmarkRunner:
     """
-    基准评测运行器
+    基准评测与消融实验运行器
 
     用法:
         runner = BenchmarkRunner("config/evaluation.yaml")
-        metrics = runner.run_benchmark(retriever=my_retriever, dataset="locomo")
-        print(metrics.to_dict())
+        results = runner.run_isolated_ablation(embedder=my_embedder, dataset_name="chinese_longmem")
     """
 
-    def __init__(self, config_path: str = ""):
-        # 解析配置文件路径
-        from pathlib import Path as _Path
+    def __init__(self, config_path: str = "") -> None:
+        self._project_root = Path(__file__).parent.parent.parent
         if not config_path:
-            project_root = _Path(__file__).parent.parent.parent  # src/evaluation/ → 项目根
-            config_path = str(project_root / "config" / "evaluation.yaml")
-        elif not _Path(config_path).is_absolute():
-            project_root = _Path(__file__).parent.parent.parent
-            config_path = str(project_root / config_path)
+            resolved_cfg = self._project_root / "config" / "evaluation.yaml"
+        elif not Path(config_path).is_absolute():
+            resolved_cfg = self._project_root / config_path
+        else:
+            resolved_cfg = Path(config_path)
 
-        with open(config_path, "r", encoding="utf-8") as f:
-            self.cfg = yaml.safe_load(f)
+        with open(resolved_cfg, "r", encoding="utf-8") as f:
+            self.cfg: dict[str, Any] = yaml.safe_load(f) or {}
 
         self.datasets_dir = Path(self.cfg.get("datasets_dir", "data/benchmarks"))
         self.output_dir = Path(self.cfg.get("output_dir", "output/evaluations"))
 
-    def load_dataset(self, name: str, retriever=None) -> list[QuerySample]:
-        """
-        加载基准数据集
+    # ----------------------------------------------------------
+    # 数据集解析与加载
+    # ----------------------------------------------------------
 
-        Args:
-            name: 数据集名称 ("builtin" | "locomo" | "longmemeval_s" | "custom")
-            retriever: HybridRetriever 实例（用于 builtin 数据集注入测试数据）
-
-        Returns:
-            QuerySample 列表
-        """
-        # "builtin" 数据集：注入测试数据到存储，返回基于真实 ID 的样本
-        if name.lower() in ["builtin", "extended"] and retriever:
-            logger.info(f"使用内置数据集 {name}：注入测试数据到存储...")
-            samples = self._inject_benchmark_data(retriever, dataset=name.lower())
-            logger.info(f"内置数据集就绪: {len(samples)} 条样本")
-            return samples
+    def _resolve_dataset_path(self, name: str) -> Path:
+        """根据配置和默认映射解析基准数据集文件路径。"""
+        key = name.lower()
+        datasets_cfg = self.cfg.get("datasets", {})
+        if isinstance(datasets_cfg, dict) and key in datasets_cfg:
+            configured = datasets_cfg[key].get("data_path")
+            if configured:
+                cfg_path = Path(configured)
+                if cfg_path.is_absolute() or cfg_path.exists():
+                    return cfg_path
+                project_candidate = self._project_root / cfg_path
+                if project_candidate.exists():
+                    return project_candidate
+                return cfg_path
 
         file_map = {
             "builtin": "builtin_samples.jsonl",
+            "extended": "extended_samples.jsonl",
+            "chinese_longmem": "chinese_longmem_eval.json",
+            "locomo_subset": "locomo_subset.json",
             "locomo": "locomo_samples.jsonl",
             "longmemeval_s": "longmemeval_s.jsonl",
             "custom": "custom_benchmark.jsonl",
         }
+        filename = file_map.get(key, f"{name}.jsonl")
+        candidate = self.datasets_dir / filename
+        if candidate.exists() or self.datasets_dir.is_absolute():
+            return candidate
+        project_candidate = self._project_root / self.datasets_dir / filename
+        return project_candidate if project_candidate.exists() else candidate
 
-        filename = file_map.get(name.lower())
-        if filename is None:
-            filename = f"{name}.jsonl"
-        filepath = self.datasets_dir / filename
+    def load_dataset(
+        self,
+        name: str,
+        retriever: Any = None,
+        reference_time: Optional[datetime] = None,
+    ) -> list[QuerySample]:
+        """
+        加载基准数据集；若传入 retriever 则同步注入对应记忆库、图谱边与 BM25 索引。
 
-        if not filepath or not filepath.exists():
-            logger.warning(f"数据集文件不存在: {filepath}")
-            if retriever and name.lower() == "builtin":
+        Args:
+            name: 数据集名称 ("builtin" | "extended" | "chinese_longmem" | "locomo_subset" | ...)
+            retriever: HybridRetriever 实例（传入时执行记忆注入）
+            reference_time: 计算历史 days_ago 的基准 UTC 时间（默认当前 UTC 时间）
+
+        Returns:
+            QuerySample 列表
+        """
+        if name.lower() in {"builtin", "extended"} and retriever is not None:
+            logger.info("使用内置数据集 %s：注入测试数据到存储...", name)
+            samples = self._inject_benchmark_data(retriever, dataset=name.lower())
+            logger.info("内置数据集就绪: %d 条样本", len(samples))
+            return samples
+
+        filepath = self._resolve_dataset_path(name)
+        if not filepath.exists():
+            logger.warning("数据集文件不存在: %s", filepath)
+            if retriever is not None and name.lower() == "builtin":
                 logger.info("尝试使用内置数据集注入...")
                 return self._inject_benchmark_data(retriever)
             return []
 
-        samples = []
+        if filepath.suffix.lower() == ".json":
+            return self._load_structured_json_dataset(
+                filepath=filepath,
+                retriever=retriever,
+                reference_time=reference_time,
+            )
+
+        samples: list[QuerySample] = []
         with open(filepath, "r", encoding="utf-8") as f:
             for line_num, line in enumerate(f, 1):
                 line = line.strip()
@@ -144,78 +332,334 @@ class BenchmarkRunner:
                     continue
                 try:
                     obj = json.loads(line)
-                    samples.append(QuerySample(
-                        sample_id=obj.get("sample_id", f"s_{line_num}"),
-                        query=obj.get("query", ""),
-                        ground_truth_ids=obj.get("ground_truth_ids", []),
-                        context=obj.get("context", ""),
-                        difficulty=obj.get("difficulty", "medium"),
-                    ))
-                except json.JSONDecodeError as e:
-                    logger.warning(f"第 {line_num} 行解析失败: {e}")
+                    samples.append(
+                        QuerySample(
+                            sample_id=obj.get("sample_id", f"s_{line_num}"),
+                            query=obj.get("query", ""),
+                            ground_truth_ids=list(obj.get("ground_truth_ids", [])),
+                            context=obj.get("context", ""),
+                            difficulty=obj.get("difficulty", "medium"),
+                            category=obj.get("category", "general"),
+                        )
+                    )
+                except json.JSONDecodeError as exc:
+                    logger.warning("第 %d 行解析失败: %s", line_num, exc)
 
-        logger.info(f"加载数据集 {name}: {len(samples)} 条样本")
+        logger.info("加载数据集 %s: %d 条样本", name, len(samples))
         return samples
+
+    def _encode_batch_safe(self, embedder: Any, contents: list[str]) -> list[list[float]]:
+        """批量编码记忆文本；当自定义/桩嵌入器仅支持单条字符串时自动平滑回退。"""
+        if not contents:
+            return []
+        try:
+            batch_vecs = embedder.encode(contents)
+            if hasattr(batch_vecs, "ndim") and batch_vecs.ndim == 2 and len(batch_vecs) == len(contents):
+                return [vec.tolist() for vec in batch_vecs]
+            if isinstance(batch_vecs, list) and len(batch_vecs) == len(contents) and isinstance(batch_vecs[0], (list, tuple)):
+                return [list(vec) for vec in batch_vecs]
+        except (TypeError, ValueError, AttributeError):
+            pass
+
+        embeddings: list[list[float]] = []
+        for text in contents:
+            vec = embedder.encode(text)
+            embeddings.append(vec.tolist() if hasattr(vec, "tolist") else list(vec))
+        return embeddings
+
+    def _load_structured_json_dataset(
+        self,
+        filepath: Path,
+        retriever: Any = None,
+        reference_time: Optional[datetime] = None,
+    ) -> list[QuerySample]:
+        """加载新版结构化 JSON 评测集，并将带历史时间戳的记忆和图谱边写入隔离存储。"""
+        with open(filepath, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        memories_raw: list[dict[str, Any]] = payload.get("memories", [])
+        edges_raw: list[dict[str, Any]] = payload.get("edges", [])
+        queries_raw: list[dict[str, Any]] = payload.get("queries", [])
+
+        id_map: dict[str, str] = {}
+        if retriever is not None:
+            store = getattr(retriever, "_store", None)
+            embedder = getattr(retriever, "_embedder", None)
+            graph = getattr(retriever, "_graph", None)
+            forgetting = getattr(retriever, "_forgetting", None)
+
+            if store is None or embedder is None:
+                logger.warning("结构化评测集注入需要绑定 store 和 embedder")
+            else:
+                ref_time = reference_time or datetime.now(timezone.utc)
+                if ref_time.tzinfo is None:
+                    ref_time = ref_time.replace(tzinfo=timezone.utc)
+
+                contents = [str(item["content"]) for item in memories_raw]
+                vectors = self._encode_batch_safe(embedder, contents)
+
+                tau_days = getattr(forgetting, "tau_days", 14.0) if forgetting else 14.0
+                boost_factor = getattr(forgetting, "recall_boost_factor", 0.3) if forgetting else 0.3
+
+                for item, embedding in zip(memories_raw, vectors):
+                    raw_id = str(item["id"])
+                    days_ago = max(0.0, float(item.get("days_ago", 0.0)))
+                    recall_count = max(0, int(item.get("recall_count", 0)))
+
+                    if "last_recalled_days_ago" in item and item["last_recalled_days_ago"] is not None:
+                        last_recalled_days = float(item["last_recalled_days_ago"])
+                    elif recall_count == 0:
+                        last_recalled_days = days_ago
+                    else:
+                        last_recalled_days = max(0.5, days_ago / (1.0 + recall_count))
+                    last_recalled_days = min(days_ago, max(0.0, last_recalled_days))
+
+                    created_at = ref_time - timedelta(days=days_ago)
+                    recalled_at = ref_time - timedelta(days=last_recalled_days)
+
+                    if "stability" in item and item["stability"] is not None:
+                        stability = float(item["stability"])
+                    else:
+                        stability = round(1.0 * (1.0 + boost_factor * recall_count), 4)
+
+                    if forgetting is not None:
+                        retrievability = forgetting.compute_retrievability(last_recalled_days, stability)
+                    else:
+                        retrievability = math.exp(-last_recalled_days / max(0.01, tau_days * stability))
+
+                    tags = list(item.get("tags", []))
+                    if item.get("session_id"):
+                        session_tag = f"session:{item['session_id']}"
+                        if session_tag not in tags:
+                            tags.append(session_tag)
+
+                    entry = MemoryEntry(
+                        id=raw_id,
+                        content=str(item["content"]),
+                        layer=str(item.get("layer", "episodic")),
+                        timestamp=created_at.isoformat(),
+                        last_recalled=recalled_at.isoformat(),
+                        importance=float(item.get("importance", 5.0)),
+                        recall_count=recall_count,
+                        stability=stability,
+                        retrievability=float(retrievability),
+                        embedding=embedding,
+                        keywords=list(item.get("keywords", item.get("tags", []))),
+                        tags=tags,
+                        status="active",
+                    )
+                    stored_id = store.add(entry)
+                    id_map[raw_id] = stored_id
+
+                    if graph is not None:
+                        graph.add_node(
+                            stored_id,
+                            {
+                                "content": entry.content[:40],
+                                "layer": entry.layer,
+                                "importance": entry.importance,
+                            },
+                        )
+
+                if graph is not None:
+                    for edge in edges_raw:
+                        src = id_map.get(str(edge.get("source", "")))
+                        dst = id_map.get(str(edge.get("target", "")))
+                        if src and dst and src != dst:
+                            graph.add_link(
+                                src,
+                                dst,
+                                relation_type=str(edge.get("relation", graph.EDGE_RELATED)),
+                                weight=float(edge.get("weight", 0.85)),
+                            )
+
+                sync_bm25 = getattr(retriever, "_sync_bm25_index", None)
+                if callable(sync_bm25):
+                    sync_bm25()
+
+                logger.info(
+                    "已注入结构化评测集 %s: %d 条记忆, %d 条图谱边",
+                    filepath.name,
+                    len(id_map),
+                    len(edges_raw),
+                )
+
+        samples: list[QuerySample] = []
+        for idx, q in enumerate(queries_raw, 1):
+            raw_gt = [str(gid) for gid in q.get("ground_truth_ids", [])]
+            mapped_gt = [id_map.get(gid, gid) for gid in raw_gt]
+            samples.append(
+                QuerySample(
+                    sample_id=str(q.get("sample_id", f"q_{idx:03d}")),
+                    query=str(q.get("query", "")),
+                    ground_truth_ids=mapped_gt,
+                    context=str(q.get("context", "")),
+                    difficulty=str(q.get("difficulty", "medium")),
+                    category=str(q.get("category", "general")),
+                )
+            )
+        return samples
+
+    # ----------------------------------------------------------
+    # 隔离沙箱构建
+    # ----------------------------------------------------------
+
+    def _build_forgetting_from_config(self, memory_config_path: str = "") -> ForgettingMechanism:
+        """从 memory.yaml 读取艾宾浩斯遗忘参数构造独立实例。"""
+        if not memory_config_path:
+            cfg_path = self._project_root / "config" / "memory.yaml"
+        elif not Path(memory_config_path).is_absolute():
+            cfg_path = self._project_root / memory_config_path
+        else:
+            cfg_path = Path(memory_config_path)
+
+        fcfg: dict[str, Any] = {}
+        if cfg_path.exists():
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                data = yaml.safe_load(f) or {}
+                fcfg = data.get("forgetting", {}) or {}
+
+        return ForgettingMechanism(
+            tau_days=float(fcfg.get("tau_days", 14.0)),
+            recall_boost_factor=float(fcfg.get("recall_boost_factor", 0.3)),
+            archive_threshold=float(fcfg.get("archive_threshold", 0.1)),
+        )
+
+    @contextmanager
+    def _isolated_retriever(
+        self,
+        embedder: Any,
+        memory_config_path: str = "",
+        forgetting: Optional[ForgettingMechanism] = None,
+        retriever_template: Optional[HybridRetriever] = None,
+    ) -> Iterator[HybridRetriever]:
+        """在独立临时目录中构建完全隔离的 ChromaDB + Graph + HybridRetriever，退出时彻底释放资源。"""
+        with isolated_temp_directory(prefix="longmem-eval-") as temp_root:
+            store: Optional[MemoryStore] = None
+            retriever: Optional[HybridRetriever] = None
+            try:
+                store = MemoryStore(str(temp_root / "chroma"))
+                graph = MemoryGraph()
+                forgetter = (
+                    copy.copy(forgetting)
+                    if forgetting is not None
+                    else self._build_forgetting_from_config(memory_config_path)
+                )
+                retriever = HybridRetriever(memory_config_path)
+                if retriever_template is not None:
+                    for signal, weight_attr in _SIGNAL_WEIGHT_ATTRS.items():
+                        setattr(retriever, weight_attr, getattr(retriever_template, weight_attr))
+                        setattr(
+                            retriever,
+                            f"enable_{signal}",
+                            getattr(retriever_template, f"enable_{signal}"),
+                        )
+                    for attr in ("top_k", "final_k", "graph_bfs_max_hops", "graph_decay"):
+                        setattr(retriever, attr, getattr(retriever_template, attr))
+
+                retriever.bind_components(
+                    store=store,
+                    embedder=embedder,
+                    graph=graph,
+                    forgetting=forgetter,
+                )
+                yield retriever
+            finally:
+                if retriever is not None:
+                    try:
+                        retriever.set_ablation(disable_signals=[])
+                    except Exception as exc:
+                        logger.warning("恢复检索器消融状态失败: %s", exc)
+                    retriever._store = None
+                _close_store_safely(store)
+                store = None
+                retriever = None
+                gc.collect()
+
+    # ----------------------------------------------------------
+    # 基准评测与消融实验
+    # ----------------------------------------------------------
 
     def run_benchmark(
         self,
-        retriever,
+        retriever: Any,
         dataset_name: str = "locomo",
         method_name: str = "hybrid_default",
-        k_values: list[int] = None,
+        k_values: Optional[list[int]] = None,
         samples: Optional[list[QuerySample]] = None,
+        top_k: int = 20,
+        save_report: bool = True,
+        reference_time: Optional[datetime] = None,
     ) -> BenchmarkMetrics:
         """
-        运行完整基准评测
+        运行单配置基准评测并汇总总体指标与 category_breakdown。
 
         Args:
-            retriever: HybridRetriever 实例（需已绑定组件）
+            retriever: HybridRetriever 或兼容 retrieve() 的检索器
             dataset_name: 数据集名称
-            method_name: 方法标识名（用于记录）
-            k_values: 计算 Recall@K 的 K 值列表
-            samples: 预加载的样本列表（若提供则跳过 load_dataset）
+            method_name: 方法标识名
+            k_values: Recall@K 的 K 值列表（默认 [1, 5, 10]）
+            samples: 预加载样本（若提供则复用，不再重复注入）
+            top_k: 第一阶段候选召回上限
+            save_report: 是否自动保存 JSON 指标文件
+            reference_time: 注入结构化数据集时的基准 UTC 时间
 
         Returns:
-            BenchmarkMetrics 完整指标
+            BenchmarkMetrics 完整评测结果
         """
         k_values = k_values or [1, 5, 10]
         if samples is None:
-            samples = self.load_dataset(dataset_name, retriever=retriever)
+            samples = self.load_dataset(
+                dataset_name,
+                retriever=retriever,
+                reference_time=reference_time,
+            )
 
         if not samples:
-            logger.error("数据集为空，无法评测")
+            logger.error("数据集为空，无法评测: %s", dataset_name)
             return BenchmarkMetrics(dataset_name=dataset_name, method_name=method_name)
 
-        # 逐样本评测
-        recalls = {k: [] for k in k_values}
-        reciprocal_ranks = []
-        ndcg_scores = {k: [] for k in [5, 10]}
-        latencies = []
+        recalls: dict[int, list[float]] = {k: [] for k in k_values}
+        reciprocal_ranks: list[float] = []
+        ndcg_scores: dict[int, list[float]] = {k: [] for k in (5, 10)}
+        latencies: list[float] = []
         total_tokens = 0
         correct_recalls = 0
 
+        cat_buckets: dict[str, dict[str, list[float]]] = defaultdict(
+            lambda: {
+                "r1": [],
+                "r5": [],
+                "r10": [],
+                "mrr": [],
+                "ndcg5": [],
+                "ndcg10": [],
+                "latency": [],
+            }
+        )
+
+        final_k = max(k_values)
         for sample in samples:
             start_time = time.monotonic()
-
             try:
-                results = retriever.retrieve(sample.query, top_k=50, final_k=max(k_values))
-            except Exception as e:
-                logger.warning(f"查询失败 ({sample.sample_id}): {e}")
+                results = retriever.retrieve(sample.query, top_k=top_k, final_k=final_k)
+            except Exception as exc:
+                logger.warning("查询失败 (%s): %s", sample.sample_id, exc)
                 continue
 
-            latency_ms = (time.monotonic() - start_time) * 1000
+            latency_ms = (time.monotonic() - start_time) * 1000.0
             latencies.append(latency_ms)
 
-            # 提取命中 ID
             hit_ids = [r.memory_id for r in results]
-
-            # Recall@K
             truth_set = set(sample.ground_truth_ids)
+
+            sample_recalls: dict[int, float] = {}
             for k in k_values:
                 hits_k = len(truth_set & set(hit_ids[:k]))
-                recalls[k].append(hits_k / len(truth_set) if truth_set else 0)
+                val = hits_k / len(truth_set) if truth_set else 0.0
+                recalls[k].append(val)
+                sample_recalls[k] = val
 
-            # MRR
             rr = 0.0
             for rank, rid in enumerate(hit_ids, 1):
                 if rid in truth_set:
@@ -223,98 +667,248 @@ class BenchmarkRunner:
                     break
             reciprocal_ranks.append(rr)
 
-            # NDCG@K
-            for k in [5, 10]:
-                ndcg = self._compute_ndcg(hit_ids[:k], truth_set, k)
-                ndcg_scores[k].append(ndcg)
+            ndcg5 = self._compute_ndcg(hit_ids[:5], truth_set, 5)
+            ndcg10 = self._compute_ndcg(hit_ids[:10], truth_set, 10)
+            ndcg_scores[5].append(ndcg5)
+            ndcg_scores[10].append(ndcg10)
 
-            # Token 效率（近似：用结果数量估算）
-            total_tokens += len(results) * 50  # 每条约 50 token
+            total_tokens += len(results) * 50
             if any(rid in truth_set for rid in hit_ids):
                 correct_recalls += 1
 
-        # 汇总指标
-        n = len(samples) if samples else 1
+            bucket = cat_buckets[sample.category or "general"]
+            bucket["r1"].append(sample_recalls.get(1, 0.0))
+            bucket["r5"].append(sample_recalls.get(5, 0.0))
+            bucket["r10"].append(sample_recalls.get(10, 0.0))
+            bucket["mrr"].append(rr)
+            bucket["ndcg5"].append(ndcg5)
+            bucket["ndcg10"].append(ndcg10)
+            bucket["latency"].append(latency_ms)
+
+        n = len(samples)
+        category_breakdown: dict[str, dict[str, float | int]] = {}
+        for category, bucket in sorted(cat_buckets.items()):
+            cnt = len(bucket["mrr"])
+            if cnt == 0:
+                continue
+            category_breakdown[category] = {
+                "num_queries": cnt,
+                "recall_at_1": sum(bucket["r1"]) / cnt,
+                "recall_at_5": sum(bucket["r5"]) / cnt,
+                "recall_at_10": sum(bucket["r10"]) / cnt,
+                "mrr": sum(bucket["mrr"]) / cnt,
+                "ndcg_at_5": sum(bucket["ndcg5"]) / cnt,
+                "ndcg_at_10": sum(bucket["ndcg10"]) / cnt,
+                "avg_latency_ms": sum(bucket["latency"]) / cnt,
+            }
+
         metrics = BenchmarkMetrics(
             dataset_name=dataset_name,
             method_name=method_name,
             recall_at_1=sum(recalls.get(1, [])) / n,
             recall_at_5=sum(recalls.get(5, [])) / n,
             recall_at_10=sum(recalls.get(10, [])) / n,
-            mrr=sum(reciprocal_ranks) / n if reciprocal_ranks else 0,
+            mrr=sum(reciprocal_ranks) / n if reciprocal_ranks else 0.0,
             ndcg_at_5=sum(ndcg_scores.get(5, [])) / n,
             ndcg_at_10=sum(ndcg_scores.get(10, [])) / n,
             token_efficiency=total_tokens / max(1, correct_recalls),
-            avg_latency_ms=sum(latencies) / len(latencies) if latencies else 0,
+            avg_latency_ms=sum(latencies) / len(latencies) if latencies else 0.0,
             total_queries=n,
             timestamp=datetime.now(timezone.utc).isoformat(),
+            category_breakdown=category_breakdown,
         )
 
         logger.info(
-            f"评测完成 [{method_name}@{dataset_name}]: "
-            f"R@1={metrics.recall_at_1:.3f} R@5={metrics.recall_at_5:.3f} "
-            f"R@10={metrics.recall_at_10:.3f} MRR={metrics.mrr:.3f}"
+            "评测完成 [%s@%s]: R@1=%.3f R@5=%.3f R@10=%.3f MRR=%.3f NDCG@5=%.3f",
+            method_name,
+            dataset_name,
+            metrics.recall_at_1,
+            metrics.recall_at_5,
+            metrics.recall_at_10,
+            metrics.mrr,
+            metrics.ndcg_at_5,
         )
 
-        # 自动保存结果
-        self.save_metrics(metrics)
+        if save_report:
+            self.save_metrics(metrics)
 
         return metrics
 
     def run_ablation_study(
         self,
-        retriever,
+        retriever: HybridRetriever,
         dataset_name: str = "builtin",
+        k_values: Optional[list[int]] = None,
+        samples: Optional[list[QuerySample]] = None,
+        include_baselines: Optional[bool] = None,
+        save_reports: bool = True,
+        reference_time: Optional[datetime] = None,
     ) -> list[BenchmarkMetrics]:
         """
-        运行消融实验 —— 逐个关闭信号并对比性能
+        运行消融实验 —— 逐个关闭信号并对比单信号基线性能。
+
+        Args:
+            retriever: 已绑定组件的 HybridRetriever 实例
+            dataset_name: 数据集名称
+            k_values: Recall@K 的 K 值列表
+            samples: 预加载样本（传入后直接复用）
+            include_baselines: True=完整 8 组矩阵；False=旧版 7 组矩阵；
+                None=对非 builtin 数据集使用完整 8 组矩阵，对 builtin 保持旧版 7 组向后兼容。
+            save_reports: 是否保存单次 JSON 与 Markdown 消融对比表
+            reference_time: 注入结构化数据集时的基准 UTC 时间
 
         Returns:
-            各消融配置下的指标列表
+            各配置下的 BenchmarkMetrics 列表
         """
-        ablation_configs = [
-            ("full", []),                                    # 全部开启
-            ("no_semantic", ["semantic"]),                   # 关闭语义
-            ("no_recency", ["recency"]),                     # 关闭时间
-            ("no_importance", ["importance"]),               # 关闭重要性
-            ("no_graph", ["graph_activation"]),              # 关闭图激活
-            ("no_bm25", ["bm25"]),                            # 关闭关键词
-            ("only_semantic", ["recency", "importance", "graph_activation", "bm25"]),  # 仅语义
-        ]
+        use_full_matrix = (
+            include_baselines
+            if include_baselines is not None
+            else (dataset_name.lower() != "builtin")
+        )
+        matrix = FULL_ABLATION_MATRIX if use_full_matrix else LEGACY_ABLATION_MATRIX
 
-        results = []
-        original_weights = None
-
-        # 先注入一次基准数据，后续所有配置共用同一批样本（避免重复注入）
-        samples = self.load_dataset(dataset_name, retriever=retriever)
-
-        for config_name, disabled_signals in ablation_configs:
-            logger.info(f"消融配置: {config_name} (关闭: {disabled_signals})")
-
-            # 应用消融设置
-            retriever.set_ablation(disable_signals=disabled_signals)
-
-            # 运行评测（传入预加载的 samples，不再重复注入）
-            metrics = self.run_benchmark(
+        if samples is None:
+            samples = self.load_dataset(
+                dataset_name,
                 retriever=retriever,
-                dataset_name=dataset_name,
-                method_name=f"ablation_{config_name}",
-                samples=samples,
+                reference_time=reference_time,
             )
-            results.append(metrics)
 
-        # 恢复原始配置
-        retriever.set_ablation(disable_signals=[])
+        results: list[BenchmarkMetrics] = []
+        try:
+            for config_name, method_name, disabled_signals, mode in matrix:
+                logger.info("消融配置: %s (mode=%s, 关闭=%s)", config_name, mode, disabled_signals)
+                if mode == "bm25_only":
+                    retriever.set_ablation(disable_signals=[])
+                    bm25_retriever = _BM25OnlyRetriever(retriever)
+                    metrics = self.run_benchmark(
+                        retriever=bm25_retriever,
+                        dataset_name=dataset_name,
+                        method_name=method_name,
+                        k_values=k_values,
+                        samples=samples,
+                        save_report=save_reports,
+                    )
+                else:
+                    retriever.set_ablation(disable_signals=disabled_signals)
+                    metrics = self.run_benchmark(
+                        retriever=retriever,
+                        dataset_name=dataset_name,
+                        method_name=method_name,
+                        k_values=k_values,
+                        samples=samples,
+                        save_report=save_reports,
+                    )
+                results.append(metrics)
+        finally:
+            retriever.set_ablation(disable_signals=[])
 
-        # 保存消融对比表
-        self._save_ablation_table(results)
+        if save_reports:
+            self._save_ablation_table(results)
 
         return results
 
-    def save_metrics(self, metrics: BenchmarkMetrics, filename: Optional[str] = None):
-        """保存评测结果到 JSON 文件"""
+    def run_isolated_benchmark(
+        self,
+        embedder: Any,
+        dataset_name: str = "chinese_longmem",
+        method_name: str = "hybrid_full",
+        k_values: Optional[list[int]] = None,
+        memory_config_path: str = "",
+        forgetting: Optional[ForgettingMechanism] = None,
+        retriever_template: Optional[HybridRetriever] = None,
+        reference_time: Optional[datetime] = None,
+        save_report: bool = True,
+    ) -> BenchmarkMetrics:
+        """在独立临时沙箱中运行单配置评测，绝不写入生产 data/ 目录。"""
+        with self._isolated_retriever(
+            embedder=embedder,
+            memory_config_path=memory_config_path,
+            forgetting=forgetting,
+            retriever_template=retriever_template,
+        ) as retriever:
+            return self.run_benchmark(
+                retriever=retriever,
+                dataset_name=dataset_name,
+                method_name=method_name,
+                k_values=k_values,
+                save_report=save_report,
+                reference_time=reference_time,
+            )
+
+    def run_isolated_ablation(
+        self,
+        embedder: Any,
+        dataset_name: str = "chinese_longmem",
+        k_values: Optional[list[int]] = None,
+        memory_config_path: str = "",
+        forgetting: Optional[ForgettingMechanism] = None,
+        retriever_template: Optional[HybridRetriever] = None,
+        reference_time: Optional[datetime] = None,
+        include_baselines: bool = True,
+        save_reports: bool = True,
+    ) -> list[BenchmarkMetrics]:
+        """在独立临时沙箱中运行完整消融与基线实验（默认 8 组配置），共享外部嵌入模型。"""
+        with self._isolated_retriever(
+            embedder=embedder,
+            memory_config_path=memory_config_path,
+            forgetting=forgetting,
+            retriever_template=retriever_template,
+        ) as retriever:
+            return self.run_ablation_study(
+                retriever=retriever,
+                dataset_name=dataset_name,
+                k_values=k_values,
+                include_baselines=include_baselines,
+                save_reports=save_reports,
+                reference_time=reference_time,
+            )
+
+    # ----------------------------------------------------------
+    # 汇总与导出
+    # ----------------------------------------------------------
+
+    @staticmethod
+    def build_summary(
+        dataset_name: str,
+        primary_metrics: BenchmarkMetrics,
+        ablation_results: Optional[list[BenchmarkMetrics]] = None,
+    ) -> dict[str, Any]:
+        """构造供 API 响应、报告列表与前端看板复用的评测汇总字段。"""
+        groups = ablation_results or []
+        by_method = {m.method_name: m for m in groups}
+
+        full_metric = by_method.get("ablation_full", primary_metrics)
+        vec_metric = by_method.get("baseline_vector_only") or by_method.get("ablation_only_semantic")
+        bm25_metric = by_method.get("baseline_bm25_only")
+
+        all_candidates = groups if groups else [primary_metrics]
+        best = max(all_candidates, key=lambda m: (m.mrr, m.recall_at_1, m.ndcg_at_5))
+
+        summary: dict[str, Any] = {
+            "dataset": dataset_name,
+            "num_queries": int(primary_metrics.total_queries),
+            "ablation_count": len(groups),
+            "best_method": best.method_name,
+            "best_mrr": round(float(best.mrr), 4),
+            "best_recall_at_1": round(float(best.recall_at_1), 4),
+            "categories": sorted((primary_metrics.category_breakdown or {}).keys()),
+        }
+        if vec_metric is not None:
+            summary["full_vs_vector_mrr_delta"] = round(float(full_metric.mrr - vec_metric.mrr), 4)
+            summary["full_vs_vector_r1_delta"] = round(
+                float(full_metric.recall_at_1 - vec_metric.recall_at_1), 4
+            )
+        if bm25_metric is not None:
+            summary["full_vs_bm25_mrr_delta"] = round(float(full_metric.mrr - bm25_metric.mrr), 4)
+            summary["full_vs_bm25_r1_delta"] = round(
+                float(full_metric.recall_at_1 - bm25_metric.recall_at_1), 4
+            )
+        return summary
+
+    def save_metrics(self, metrics: BenchmarkMetrics, filename: Optional[str] = None) -> Path:
+        """保存单次评测结果到 JSON 文件。"""
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        
         ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         fname = filename or f"benchmark_{metrics.method_name}_{ts}.json"
         filepath = self.output_dir / fname
@@ -322,26 +916,40 @@ class BenchmarkRunner:
         with open(filepath, "w", encoding="utf-8") as f:
             json.dump(metrics.to_dict(), f, ensure_ascii=False, indent=2)
 
-        logger.info(f"评测结果已保存: {filepath}")
+        logger.info("评测结果已保存: %s", filepath)
+        return filepath
 
-    def export_csv(self, metrics_list: list[BenchmarkMetrics], filename: str = "comparison.csv"):
-        """导出多个评测结果为 CSV 对比表"""
+    def export_csv(
+        self,
+        metrics_list: list[BenchmarkMetrics],
+        filename: str = "comparison.csv",
+    ) -> Path:
+        """导出多个评测结果为 CSV 对比表。"""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         filepath = self.output_dir / filename
 
         fieldnames = [
-            "dataset_name", "method_name", "recall_at_1", "recall_at_5",
-            "recall_at_10", "mrr", "ndcg_at_5", "ndcg_at_10",
-            "token_efficiency", "avg_latency_ms", "total_queries", "timestamp",
+            "dataset_name",
+            "method_name",
+            "recall_at_1",
+            "recall_at_5",
+            "recall_at_10",
+            "mrr",
+            "ndcg_at_5",
+            "ndcg_at_10",
+            "token_efficiency",
+            "avg_latency_ms",
+            "total_queries",
+            "timestamp",
         ]
 
         with open(filepath, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
             writer.writeheader()
             for m in metrics_list:
                 writer.writerow(m.to_dict())
 
-        logger.info(f"CSV 对比表已导出: {filepath}")
+        logger.info("CSV 对比表已导出: %s", filepath)
         return filepath
 
     # ----------------------------------------------------------
@@ -350,31 +958,26 @@ class BenchmarkRunner:
 
     @staticmethod
     def _compute_ndcg(hit_ids: list[str], truth_set: set[str], k: int) -> float:
-        """计算 NDCG@K"""
+        """计算 NDCG@K。"""
         dcg = 0.0
         for i, rid in enumerate(hit_ids):
             rel = 1.0 if rid in truth_set else 0.0
-            dcg += rel / math.log2(i + 2)  # i+2 因为从 1 开始
+            dcg += rel / math.log2(i + 2)
 
-        # Ideal DCG
         idcg = sum(1.0 / math.log2(i + 2) for i in range(min(len(truth_set), k)))
-
         return dcg / idcg if idcg > 0 else 0.0
 
-    def _inject_benchmark_data(self, retriever, dataset: str = "builtin") -> list[QuerySample]:
-        """向存储中注入预设测试数据，返回基于真实 ID 的查询样本"""
-        from ..memory.storage import MemoryEntry
-
-        store = getattr(retriever, '_store', None)
-        embedder = getattr(retriever, '_embedder', None)
-        graph = getattr(retriever, '_graph', None)
+    def _inject_benchmark_data(self, retriever: Any, dataset: str = "builtin") -> list[QuerySample]:
+        """向存储中注入预设轻量测试数据，返回基于真实 ID 的查询样本（向后兼容旧版）。"""
+        store = getattr(retriever, "_store", None)
+        embedder = getattr(retriever, "_embedder", None)
+        graph = getattr(retriever, "_graph", None)
 
         if not store or not embedder:
             logger.warning("内置基准需要绑定 store 和 embedder，回退到空样本")
             return []
 
-        # 预设测试数据（按数据集分组）
-        _all_test_data = {
+        all_test_data = {
             "builtin": [
                 ("我想在2027年考上211大学的研究生", ["目标", "考研"], 9),
                 ("我平时喜欢用Python写代码，也学过Rust", ["偏好", "编程"], 7),
@@ -398,15 +1001,13 @@ class BenchmarkRunner:
                 ("深度学习主要用PyTorch，做过图像分类项目", ["深度学习", "技术"], 8),
             ],
         }
-        test_data = _all_test_data.get(dataset, _all_test_data["builtin"])
+        test_data = all_test_data.get(dataset, all_test_data["builtin"])
 
-        samples = []
+        samples: list[str] = []
         for content, tags, importance in test_data:
-            # 计算向量
             vec = embedder.encode(content)
-            embedding = vec.tolist() if hasattr(vec, 'tolist') else list(vec)
+            embedding = vec.tolist() if hasattr(vec, "tolist") else list(vec)
 
-            # 创建记忆条目
             entry = MemoryEntry(
                 content=content,
                 layer="episodic",
@@ -417,17 +1018,14 @@ class BenchmarkRunner:
             )
             mem_id = store.add(entry)
 
-            # 添加到图谱并建链
             if graph:
                 graph.add_node(mem_id, {"content": content[:40]})
-                # 与上一个节点建链（形成链条）
                 if samples:
                     graph.add_link(samples[-1], mem_id, graph.EDGE_RELATED, weight=0.8)
 
             samples.append(mem_id)
 
-        # 构建查询样本（使用真实 ID）
-        _builtin_queries = [
+        builtin_queries = [
             ("builtin_001", "目标院校是什么？", "用户在讨论考研规划", "easy"),
             ("builtin_002", "喜欢的编程语言？", "用户提到技术栈", "easy"),
             ("builtin_003", "学习时间安排", "用户描述日常作息", "medium"),
@@ -437,7 +1035,7 @@ class BenchmarkRunner:
             ("builtin_007", "暑假有什么计划？", "用户提到近期安排", "medium"),
             ("builtin_008", "复试需要展示什么？", "用户讨论复试准备", "hard"),
         ]
-        _extended_queries = [
+        extended_queries = [
             ("ext_001", "用户最喜欢的运动是什么？", "用户提到运动爱好", "easy"),
             ("ext_002", "用户对人工智能的看法", "用户讨论技术趋势", "medium"),
             ("ext_003", "用户最近在读什么书？", "用户提到阅读习惯", "easy"),
@@ -449,34 +1047,69 @@ class BenchmarkRunner:
             ("ext_009", "用户的作息时间", "用户描述日常生活", "easy"),
             ("ext_010", "用户对深度学习的了解程度", "用户讨论技术能力", "hard"),
         ]
-        _query_map = {"builtin": _builtin_queries, "extended": _extended_queries}
-        queries = _query_map.get(dataset, _builtin_queries)
+        query_map = {"builtin": builtin_queries, "extended": extended_queries}
+        queries = query_map.get(dataset, builtin_queries)
         return [
             QuerySample(
-                sample_id=sid, query=q, ground_truth_ids=[samples[i]],
-                context=ctx, difficulty=d,
-            ) for i, (sid, q, ctx, d) in enumerate(queries)
+                sample_id=sid,
+                query=q,
+                ground_truth_ids=[samples[i]],
+                context=ctx,
+                difficulty=diff,
+                category="general",
+            )
+            for i, (sid, q, ctx, diff) in enumerate(queries)
         ]
 
-    def _save_ablation_table(self, results: list[BenchmarkMetrics]):
-        """保存消融实验对比 Markdown 表格"""
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        filepath = self.output_dir / "ablation_comparison.md"
-
+    @staticmethod
+    def render_ablation_markdown(
+        results: list[BenchmarkMetrics],
+        title: Optional[str] = None,
+    ) -> str:
+        """将一组消融结果渲染为包含总体指标与分维度拆解的 Markdown 文本。"""
+        dataset = results[0].dataset_name if results else ""
+        heading = title or (f"# 消融实验对比 ({dataset})" if dataset else "# 消融实验对比")
         lines = [
-            "# 消融实验对比\n",
-            "| 配置 | R@1 | R@5 | R@10 | MRR | NDCG@5 | NDCG@10 |",
-            "|------|-----|-----|------|-----|--------|---------|",
+            heading,
+            "",
+            "| 配置 | R@1 | R@5 | R@10 | MRR | NDCG@5 | NDCG@10 | Avg Latency (ms) | Queries |",
+            "|------|-----|-----|------|-----|--------|---------|------------------|---------|",
         ]
         for m in results:
             lines.append(
                 f"| {m.method_name} | "
-                f"{m.recall_at_1:.3f} | {m.recall_at_5:.3f} | "
-                f"{m.recall_at_10:.3f} | {m.mrr:.3f} | "
-                f"{m.ndcg_at_5:.3f} | {m.ndcg_at_10:.3f} |"
+                f"{m.recall_at_1:.4f} | {m.recall_at_5:.4f} | {m.recall_at_10:.4f} | "
+                f"{m.mrr:.4f} | {m.ndcg_at_5:.4f} | {m.ndcg_at_10:.4f} | "
+                f"{m.avg_latency_ms:.2f} | {m.total_queries} |"
             )
 
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+        categories = sorted({cat for m in results for cat in (m.category_breakdown or {})})
+        if categories and not (len(categories) == 1 and categories[0] == "general"):
+            lines.extend(["", "## 分维度 MRR / R@1 对比", ""])
+            header = "| 配置 | " + " | ".join(categories) + " |"
+            sep = "|------|" + "|".join(["------"] * len(categories)) + "|"
+            lines.extend([header, sep])
+            for m in results:
+                cells = []
+                for cat in categories:
+                    info = (m.category_breakdown or {}).get(cat)
+                    if info:
+                        cells.append(f"{float(info['mrr']):.3f} / {float(info['recall_at_1']):.3f}")
+                    else:
+                        cells.append("-")
+                lines.append(f"| {m.method_name} | " + " | ".join(cells) + " |")
 
-        logger.info(f"消融对比表已保存: {filepath}")
+        lines.append("")
+        return "\n".join(lines)
+
+    def _save_ablation_table(
+        self,
+        results: list[BenchmarkMetrics],
+        filename: str = "ablation_comparison.md",
+    ) -> Path:
+        """保存消融实验对比 Markdown 表格。"""
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        filepath = self.output_dir / filename
+        filepath.write_text(self.render_ablation_markdown(results), encoding="utf-8")
+        logger.info("消融对比表已保存: %s", filepath)
+        return filepath
