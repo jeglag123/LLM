@@ -1,7 +1,9 @@
 import type {
-  ArchiveResult, ConversationDeleted, ConversationDetail, ConversationSummary, DistillResult,
-  Health, MemoryCreate, MemoryPage, MemoryPatch, MemoryQuery, MemoryView, RetrievalConfig,
-  RetrievalRequest, RetrievalResponse, StreamFrame, ChatRequest,
+  ActivationRequest, ActivationResult, ArchiveResult, ChatRequest, ConfigPatch,
+  ConversationDeleted, ConversationDetail, ConversationSummary, DistillResult,
+  EvaluationReports, EvaluationRequest, EvaluationResult, GraphView, Health,
+  MemoryCreate, MemoryPage, MemoryPatch, MemoryQuery, MemoryView, RebuildResult,
+  RetrievalConfig, RetrievalRequest, RetrievalResponse, Simulation, SimulationParams, StreamFrame,
 } from "../types/api";
 
 const BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? "").replace(/\/$/, "");
@@ -52,6 +54,8 @@ function qs(params: Record<string, string | number | undefined>): string {
 export const api = {
   health: (signal?: AbortSignal) => request<Health>("/health", undefined, signal),
   getConfig: (signal?: AbortSignal) => request<RetrievalConfig>("/config/retrieval", undefined, signal),
+  patchConfig: (b: ConfigPatch, signal?: AbortSignal) =>
+    request<RetrievalConfig>("/config/retrieval", { method: "PATCH", json: b }, signal),
 
   listConversations: (signal?: AbortSignal) => request<ConversationSummary[]>("/conversations", undefined, signal),
   createConversation: (title?: string) => request<ConversationSummary>("/conversations", { method: "POST", json: title ? { title } : {} }),
@@ -70,6 +74,18 @@ export const api = {
     request<DistillResult>("/memories/distill", { method: "POST", json: { min_age_days, min_cluster_size } }),
 
   search: (b: RetrievalRequest, signal?: AbortSignal) => request<RetrievalResponse>("/retrieval/search", { method: "POST", json: b }, signal),
+
+  getGraph: (signal?: AbortSignal) => request<GraphView>("/graph", undefined, signal),
+  activateGraph: (b: ActivationRequest, signal?: AbortSignal) =>
+    request<ActivationResult>("/graph/activate", { method: "POST", json: b }, signal),
+  rebuildGraph: (signal?: AbortSignal) => request<RebuildResult>("/graph/rebuild", { method: "POST" }, signal),
+
+  simulateForgetting: (p: SimulationParams, signal?: AbortSignal) =>
+    request<Simulation>(`/forgetting/simulate${qs({ ...p })}`, undefined, signal),
+
+  getEvaluationReports: (signal?: AbortSignal) => request<EvaluationReports>("/evaluation/reports", undefined, signal),
+  runEvaluation: (b: EvaluationRequest, signal?: AbortSignal) =>
+    request<EvaluationResult>("/evaluation/run", { method: "POST", json: b }, signal),
 };
 
 /** 通过 fetch + ReadableStream 解析 SSE，支持 AbortSignal 取消、跨分块 CRLF 规范化与意外断流检测。 */

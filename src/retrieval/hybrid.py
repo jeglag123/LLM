@@ -1,19 +1,21 @@
 """
 模块 F: 混合检索 — 五信号加权检索 ★核心创新★
 
-核心公式：
-  score(m) = α·sim(m,q) + β·recency(m) + γ·imp(m) + δ·act(m) + ε·bm25(m,q)
+核心公式（含语义零截断校准与查询无关先验相关性门控）：
+  sim(m, q) = max(0, min(1, cos(e_m, e_q)))
+  g(m, q)   = max({sim(m,q), bm25(m,q), act(m,q)} 中已开启的信号)  # 若均关闭则退化为 1.0
+  score(m)  = α·sim(m,q) + ε·bm25(m,q) + δ·act(m) + g(m,q)·(β·recency(m) + γ·imp(m))
 
 五个信号：
-  1. sim     — 语义相似度（BGE-M3 余弦距离）
-  2. recency — 时间衰减（艾宾浩斯 R 值）
-  3. imp     — 重要性加权（1~10 归一化）
+  1. sim     — 语义相似度（BGE-M3 零截断非负余弦相似度）
+  2. recency — 时间衰减（艾宾浩斯 R 值，受相关性门控调制）
+  3. imp     — 重要性加权（1~10 归一化，受相关性门控调制）
   4. act     — 图关联激活（BFS 扩散值）
   5. bm25    — BM25关键词精确匹配（参考Mem0混合检索策略）
 
 设计特点：
   - 每个信号可独立开关（消融实验用）
-  - 返回每条命中记忆的分项得分（可解释性）
+  - 返回每条命中记忆的原始未门控分项得分（可解释性）与门控后的最终排序分
   - 权重从 YAML 配置读取，支持运行时调整
 """
 
@@ -257,17 +259,28 @@ class HybridRetriever:
             return {}
         relevant = []
         for doc_id, entry in candidates.items():
-            similarity = self._semantic_score(entry, query_vec) if semantic_weight else 0.5
-            positive_cosine = max(0.0, 2 * similarity - 1)
-            lexical = bm25_scores.get(doc_id, 0.0)
-            relevance = (semantic_weight * positive_cosine + lexical_weight * lexical) / weight_sum
+            # _semantic_score already returns zero-clipped non-negative cosine in [0, 1].
+            similarity = self._semantic_score(entry, query_vec) if semantic_weight > 0 else 0.0
+            lexical = self._clamp_unit(bm25_scores.get(doc_id, 0.0))
+            relevance = (semantic_weight * similarity + lexical_weight * lexical) / weight_sum
             if relevance > 0.35:
                 relevant.append((doc_id, min(1.0, relevance)))
         return dict(sorted(relevant, key=lambda item: (-item[1], item[0]))[:5])
 
     @staticmethod
+    def _clamp_unit(value: float) -> float:
+        """Clamp finite scalar scores to [0, 1]; non-finite or invalid values become 0.0."""
+        try:
+            scalar = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        if not math.isfinite(scalar):
+            return 0.0
+        return max(0.0, min(1.0, scalar))
+
+    @staticmethod
     def _semantic_score(entry: MemoryEntry, query_vec: list[float]) -> float:
-        """Map comparable cosine values to [0,1]. Unusable vectors receive zero."""
+        """Compute zero-clipped cosine similarity in [0, 1]. Unusable vectors receive zero."""
         try:
             with np.errstate(over="ignore", invalid="ignore"):
                 entry_vec = np.asarray(entry.embedding, dtype=np.float32)
@@ -282,7 +295,7 @@ class HybridRetriever:
             return 0.0
         if not math.isfinite(cosine):
             return 0.0
-        return max(0.0, min(1.0, (cosine + 1) / 2))
+        return max(0.0, min(1.0, cosine))
 
     def _compute_scores(
         self,
@@ -294,31 +307,30 @@ class HybridRetriever:
         lexical_score: float,
     ) -> RetrievalResult:
         """
-        为单条记忆计算五信号得分 + 综合得分
+        为单条记忆计算五信号得分 + 相关性门控综合得分
 
-        五信号加权检索公式（★核心创新★）：
-          score(m) = α·sim(m,q) + β·recency(m) + γ·imp(m) + δ·act(m) + ε·bm25(m,q)
+        五信号校准检索公式（★核心创新★）：
+          g(m,q) = max({sim, bm25, act} 中已开启信号)，全关时退化为 1.0
+          score(m,q) = α·sim(m,q) + ε·bm25(m,q) + δ·act(m,q)
+                       + g(m,q)·(β·recency(m) + γ·imp(m))
 
         五个信号详解：
-          1. sim(m,q) — 语义相似度
-             BGE-M3余弦距离，衡量记忆内容与查询的语义匹配度
-             映射：cos_sim ∈ [-1,1] → (cos_sim+1)/2 ∈ [0,1]
+          1. sim(m,q) — 语义相似度（查询相关证据）
+             BGE-M3 零截断余弦相似度：max(0, min(1, cos_sim)) ∈ [0, 1]
 
-          2. recency(m) — 时间衰减
-             艾宾浩斯R值，衡量记忆的新鲜程度
-             R = exp(-Δt / (τ×S))，R越高表示越近期使用过
+          2. recency(m) — 时间衰减（查询无关先验，由 g(m,q) 门控调制）
+             艾宾浩斯 R 值：R = exp(-Δt / (τ×S)) ∈ [0, 1]
+             RetrievalResult.score_recency 保留原始未门控值供透明展示
 
-          3. imp(m) — 重要性加权
-             将1~10的重要性分归一化到[0,1]：imp = (importance-1)/9
-             高重要性记忆（目标、偏好、身份）获得更高分
+          3. imp(m) — 重要性加权（查询无关先验，由 g(m,q) 门控调制）
+             将 1~10 归一化到 [0, 1]：imp = (importance - 1) / 9
+             RetrievalResult.score_importance 保留原始未门控值供透明展示
 
-          4. act(m) — 图关联激活
-             BFS激活扩散值，衡量该记忆在知识图谱中的关联强度
-             被其他相关记忆激活的节点获得更高分
+          4. act(m,q) — 图关联激活（查询相关证据）
+             由查询相关种子出发的 BFS 激活扩散值 ∈ [0, 1]
 
-          5. bm25(m,q) — BM25关键词匹配
-             经典信息检索BM25算法，弥补语义检索对专有名词的不足
-             按查询最高 BM25 得分归一化到 [0,1]
+          5. bm25(m,q) — BM25 关键词匹配（查询相关证据）
+             按查询最高 BM25 得分归一化到 [0, 1]
 
         每个信号可独立开关，关闭时该项贡献为零。
         """
@@ -328,9 +340,9 @@ class HybridRetriever:
             layer=entry.layer,
             importance_raw=entry.importance,
             retrievability=entry.retrievability,
-            score_graph_act=graph_activation,
-            graph_hops=graph_hops,
-            score_bm25=lexical_score,
+            score_graph_act=self._clamp_unit(graph_activation) if self.enable_graph_activation else 0.0,
+            graph_hops=graph_hops if self.enable_graph_activation else 0,
+            score_bm25=self._clamp_unit(lexical_score) if self.enable_bm25 else 0.0,
         )
 
         # ===== Signal 1: 语义相似度 sim =====
@@ -346,7 +358,7 @@ class HybridRetriever:
                 r.retrievability = self._forgetting.compute_retrievability(
                     delta_days, entry.stability or 1.0
                 )
-                r.score_recency = r.retrievability  # R 值本身就是 [0,1]
+                r.score_recency = self._clamp_unit(r.retrievability)  # R 值本身就是 [0,1]
             except (ValueError, TypeError):
                 r.score_recency = 0.5
         elif self.enable_recency:
@@ -356,13 +368,25 @@ class HybridRetriever:
         if self.enable_importance:
             r.score_importance = max(0.0, min(1.0, (entry.importance - 1.0) / 9.0))
 
-        # ===== 综合得分 =====
+        # ===== 相关性门控系数 g(m, q) =====
+        relevance_signals: list[float] = []
+        if self.enable_semantic:
+            relevance_signals.append(r.score_sim)
+        if self.enable_bm25:
+            relevance_signals.append(r.score_bm25)
+        if self.enable_graph_activation:
+            relevance_signals.append(r.score_graph_act)
+        relevance_gate = max(relevance_signals) if relevance_signals else 1.0
+
+        # ===== 综合得分（查询相关证据 + 相关性门控先验） =====
         r.final_score = (
             self.alpha * r.score_sim +
-            self.beta * r.score_recency +
-            self.gamma * r.score_importance +
+            self.epsilon * r.score_bm25 +
             self.delta * r.score_graph_act +
-            self.epsilon * r.score_bm25
+            relevance_gate * (
+                self.beta * r.score_recency +
+                self.gamma * r.score_importance
+            )
         )
 
         return r

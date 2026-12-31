@@ -498,9 +498,9 @@ def test_retrieve_rebuilds_from_chroma_and_recalls_bm25_only_hit(tmp_path: Path)
     assert retriever._bm25.N == 2
     retriever._bm25 = BM25Scorer()  # An index cleared while the same store is still bound.
     results = retriever.retrieve("BGE-M3", query_embedding=[1.0, 0.0], top_k=1)
-    assert [result.memory_id for result in results] == ["lexical", "vector"]
-    assert results[0].score_bm25 == 1
-    assert results[0].score_sim == 0.5
+    assert [result.memory_id for result in results] == ["vector", "lexical"]
+    assert results[1].score_bm25 == 1
+    assert results[1].score_sim == 0.0
 
 
 class CandidateStore:
@@ -552,8 +552,10 @@ def test_retrieve_expands_from_vector_and_lexical_seeds_and_rescores() -> None:
     assert by_id["far"].score_graph_act == pytest.approx(0.3264)
     assert by_id["far"].graph_hops == 1
     assert 0 < by_id["far"].score_bm25 < 1
+    assert by_id["far"].score_sim == 0.0
+    far_gate = max(by_id["far"].score_bm25, by_id["far"].score_graph_act)
     assert by_id["far"].final_score == pytest.approx(
-        0.30 * 0.5 + 0.20 * 0.5 + 0.15 * (4 / 9) + 0.15 * 0.3264 + 0.20 * by_id["far"].score_bm25
+        0.15 * 0.3264 + 0.20 * by_id["far"].score_bm25 + far_gate * (0.20 * 0.5 + 0.15 * (4 / 9))
     )
     assert [item.final_score for item in result] == sorted(
         (item.final_score for item in result), reverse=True,
@@ -675,7 +677,7 @@ def test_vector_seed_uses_bm25_below_lexical_cutoff(tmp_path: Path) -> None:
     results = retriever.retrieve("python", query_embedding=[1.0, 0.0], top_k=1)
     by_id = {result.memory_id: result for result in results}
     assert set(by_id) == {"vector", "lexical", "graph-only"}
-    assert by_id["vector"].score_sim == pytest.approx(0.75)
+    assert by_id["vector"].score_sim == pytest.approx(0.5)
     assert by_id["vector"].score_bm25 == pytest.approx(0.60294117647)
     assert by_id["graph-only"].score_graph_act == pytest.approx(0.32470588235)
     assert by_id["graph-only"].graph_hops == 1

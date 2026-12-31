@@ -10,8 +10,8 @@ const NAV = [
   { to: "/", label: "对话与检索解释", icon: MessageSquare, end: true },
   { to: "/memories", label: "记忆库管理", icon: Database },
   { to: "/diagnostics", label: "五信号检索诊断", icon: Activity },
-  { to: "/graph", label: "记忆图谱", icon: Network, soon: true },
-  { to: "/dashboard", label: "遗忘与评测看板", icon: BarChart3, soon: true },
+  { to: "/graph", label: "记忆图谱", icon: Network },
+  { to: "/dashboard", label: "遗忘与评测看板", icon: BarChart3 },
 ];
 
 export default function AppShell() {
@@ -60,7 +60,7 @@ export default function AppShell() {
             )}
           </div>
           <nav className="flex-1 space-y-0.5 p-2" aria-label="主导航">
-            {NAV.map(({ to, label, icon: Icon, end, soon }) => (
+            {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -73,7 +73,6 @@ export default function AppShell() {
               >
                 <Icon size={16} className="shrink-0" aria-hidden />
                 {!isCollapsed && <span className="truncate">{label}</span>}
-                {!isCollapsed && soon && <span className="ml-auto rounded bg-subtle px-1 text-[10px] text-muted">待上线</span>}
               </NavLink>
             ))}
           </nav>

@@ -3,6 +3,8 @@ export type Layer = "episodic" | "semantic";
 export type FilterLayer = "all" | "episodic" | "semantic" | "archived";
 export type SortField = "timestamp" | "importance" | "retrievability" | "recall_count";
 export type Signal = "semantic" | "recency" | "importance" | "graph_activation" | "bm25";
+export type EdgeRelation = "related" | "elaborates" | "contradicts" | "causes";
+export type Dataset = "builtin" | "extended" | "chinese_longmem" | "locomo_subset";
 
 export interface Health {
   status: "ok";
@@ -136,10 +138,153 @@ export interface RetrievalResponse {
   results: Hit[];
   effective_weights: Record<string, number>;
 }
+export interface ForgettingConfig {
+  tau_days: number;
+  recall_boost_factor: number;
+  archive_threshold: number;
+}
+export interface WeightPatch {
+  alpha?: number;
+  beta?: number;
+  gamma?: number;
+  delta?: number;
+  epsilon?: number;
+}
+export interface ForgettingPatch {
+  tau_days?: number;
+  recall_boost_factor?: number;
+  archive_threshold?: number;
+}
+export interface ConfigPatch {
+  weights?: WeightPatch;
+  forgetting?: ForgettingPatch;
+}
 export interface RetrievalConfig {
   weights: Record<string, number>;
   enabled_signals: Signal[];
-  forgetting: { tau_days: number; recall_boost_factor: number; archive_threshold: number };
+  forgetting: ForgettingConfig;
+}
+
+// ---- 记忆图谱 ----
+export interface GraphEdge {
+  source: string;
+  target: string;
+  relation: EdgeRelation | string;
+  weight: number;
+}
+export interface GraphStatistics {
+  node_count?: number;
+  edge_count?: number;
+  avg_degree?: number;
+  density?: number;
+  is_dag?: boolean;
+  [key: string]: unknown;
+}
+export interface GraphView {
+  nodes: MemoryView[];
+  edges: GraphEdge[];
+  statistics: GraphStatistics;
+}
+export interface ActivationRequest {
+  seed_ids: string[];
+  max_hops?: number;
+  decay?: number;
+}
+export interface ActivationResult {
+  seed_ids: string[];
+  activations: Record<string, number>;
+  min_hops: Record<string, number>;
+}
+export interface RebuildResult {
+  nodes: number;
+}
+
+// ---- 遗忘曲线仿真 ----
+export interface CurvePoint {
+  day: number;
+  retrievability: number;
+}
+export interface RecallCurve {
+  recall_count: number;
+  stability: number;
+  points: CurvePoint[];
+}
+export interface Simulation extends ForgettingConfig {
+  days: number;
+  curves: RecallCurve[];
+}
+export interface SimulationParams {
+  tau_days?: number;
+  recall_boost_factor?: number;
+  archive_threshold?: number;
+  days?: number;
+  recall_counts?: string;
+}
+
+// ---- 评测与消融报告 ----
+export interface CategoryMetric {
+  num_queries?: number;
+  recall_at_1?: number;
+  recall_at_5?: number;
+  recall_at_10?: number;
+  mrr?: number;
+  ndcg_at_5?: number;
+  ndcg_at_10?: number;
+  avg_latency_ms?: number;
+  [key: string]: unknown;
+}
+export interface EvalMetrics {
+  dataset_name?: string;
+  method_name?: string;
+  recall_at_1?: number;
+  recall_at_5?: number;
+  recall_at_10?: number;
+  mrr?: number;
+  ndcg_at_5?: number;
+  ndcg_at_10?: number;
+  token_efficiency?: number;
+  avg_latency_ms?: number;
+  total_queries?: number;
+  num_queries?: number;
+  timestamp?: string;
+  category_breakdown?: Record<string, CategoryMetric>;
+  [key: string]: unknown;
+}
+export interface EvaluationSummary {
+  dataset?: string;
+  num_queries?: number;
+  ablation_count?: number;
+  best_method?: string;
+  best_mrr?: number;
+  best_recall_at_1?: number;
+  categories?: string[];
+  full_vs_vector_mrr_delta?: number;
+  full_vs_vector_r1_delta?: number;
+  full_vs_bm25_mrr_delta?: number;
+  full_vs_bm25_r1_delta?: number;
+  [key: string]: unknown;
+}
+export interface EvaluationRequest {
+  dataset: Dataset;
+  ablation?: boolean;
+}
+export interface EvaluationResult {
+  id: string;
+  dataset: Dataset;
+  metrics: EvalMetrics;
+  ablations: EvalMetrics[];
+  category_breakdown?: Record<string, CategoryMetric>;
+  summary?: EvaluationSummary;
+  timestamp?: string;
+}
+export interface EvaluationReport {
+  name: string;
+  status: "ok" | "invalid";
+  data?: unknown;
+  summary?: EvaluationSummary | null;
+}
+export interface EvaluationReports {
+  reports: EvaluationReport[];
 }
 
 // ---- SSE 事件 ----
