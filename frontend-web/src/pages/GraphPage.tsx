@@ -15,6 +15,7 @@ import {
   Check,
   Crosshair,
   Eraser,
+  Info,
   Maximize2,
   Play,
   Plus,
@@ -22,13 +23,14 @@ import {
   RotateCcw,
   Search,
   Sparkles,
+  Wand2,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { api } from "../api/client";
 import { useRefreshHealth } from "../components/AppShell";
-import { Empty, ErrorBox, LayerBadge, Loading, Modal, RetrievabilityBar, fmtTime } from "../components/ui";
+import { Empty, ErrorBox, LAYER_LABEL, LayerBadge, Loading, Modal, RetrievabilityBar, fmtTime } from "../components/ui";
 import { useAsync, useIsDark, useReducedMotion } from "../hooks/hooks";
 import type { ActivationResult, EdgeRelation, FilterLayer, GraphEdge, MemoryView } from "../types/api";
 
@@ -106,6 +108,70 @@ function computeFitTransform(
   return { x: width / 2 - cx * k, y: height / 2 - cy * k, k };
 }
 
+function pickBestMultiHopSeed(nodes: MemoryView[], edges: GraphEdge[]): string | null {
+  if (!nodes.length) return null;
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const adj = new Map<string, Set<string>>();
+  for (const n of nodes) adj.set(n.id, new Set());
+  for (const e of edges) {
+    if (adj.has(e.source) && adj.has(e.target) && e.source !== e.target) {
+      adj.get(e.source)!.add(e.target);
+      adj.get(e.target)!.add(e.source);
+    }
+  }
+
+  let bestId: string | null = null;
+  let bestScore: [number, number, number, number, number] = [-1, -1, -1, -1, -1];
+
+  for (const n of nodes) {
+    const degree = adj.get(n.id)?.size ?? 0;
+    if (degree === 0) continue;
+
+    // 轻量 3 跳 BFS 评估多跳可达性
+    const dist = new Map<string, number>([[n.id, 0]]);
+    const queue: string[] = [n.id];
+    let head = 0;
+    let multiHopCount = 0;
+    let maxDepth = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      const d = dist.get(cur) ?? 0;
+      if (d >= 3) continue;
+      for (const nb of adj.get(cur) ?? []) {
+        if (!dist.has(nb)) {
+          const nd = d + 1;
+          dist.set(nb, nd);
+          if (nd > maxDepth) maxDepth = nd;
+          if (nd >= 2) multiHopCount += 1;
+          queue.push(nb);
+        }
+      }
+    }
+
+    const totalReachable = dist.size - 1;
+    const score: [number, number, number, number, number] = [
+      multiHopCount > 0 ? 1 : 0,
+      Math.min(maxDepth, 3),
+      degree,
+      totalReachable,
+      nodeMap.get(n.id)?.importance ?? 0,
+    ];
+    let better = false;
+    for (let i = 0; i < score.length; i++) {
+      if (score[i] !== bestScore[i]) {
+        better = score[i] > bestScore[i];
+        break;
+      }
+    }
+    if (better) {
+      bestScore = score;
+      bestId = n.id;
+    }
+  }
+
+  return bestId ?? nodes[0]?.id ?? null;
+}
+
 export default function GraphPage() {
   const refreshHealth = useRefreshHealth();
   const isDark = useIsDark();
@@ -147,16 +213,31 @@ export default function GraphPage() {
 
   // 力导向坐标与画布变换
   const canvasWrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [viewport, setViewport] = useState({ width: 760, height: 540 });
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [transform, setTransform] = useState({ x: 380, y: 270, k: 1 });
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
   const dragStateRef = useRef<
-    | { mode: "pan"; startX: number; startY: number; origX: number; origY: number; moved: boolean }
-    | { mode: "node"; id: string; startClientX: number; startClientY: number; origX: number; origY: number; moved: boolean }
+    | { mode: "pan"; pointerId: number; startX: number; startY: number; origX: number; origY: number; moved: boolean; captured: boolean }
+    | {
+        mode: "node";
+        id: string;
+        pointerId: number;
+        startClientX: number;
+        startClientY: number;
+        origX: number;
+        origY: number;
+        moved: boolean;
+        captured: boolean;
+        shiftKey: boolean;
+      }
     | null
   >(null);
-  const suppressClickRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
+  const lastPointerSelectRef = useRef<{ id: string; time: number } | null>(null);
+  const lastTapRef = useRef<{ id: string; time: number } | null>(null);
+  const lastDblActivateRef = useRef<{ id: string; time: number } | null>(null);
 
   // 监测画布尺寸变化
   useEffect(() => {
@@ -370,62 +451,125 @@ export default function GraphPage() {
     return () => clearTimeout(timer);
   }, [isPlaying, playHop, maxObservedHop, activation, reducedMotion]);
 
-  const toggleSeed = (id: string) => {
+  const toggleSeed = useCallback((id: string) => {
     setSeedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
+  }, []);
 
-  const handleNodeClick = (id: string, shiftKey: boolean) => {
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false;
-      return;
-    }
-    setSelectedId(id);
-    if (shiftKey) {
-      toggleSeed(id);
-    } else if (seedIds.length <= 1) {
-      setSeedIds([id]);
-    }
-  };
+  const selectNodeFromInteraction = useCallback(
+    (id: string, shiftKey: boolean) => {
+      setSelectedId(id);
+      if (shiftKey) {
+        toggleSeed(id);
+      } else {
+        setSeedIds([id]);
+      }
+    },
+    [toggleSeed],
+  );
 
-  const runActivation = async () => {
-    const effectiveSeeds = seedIds.length ? seedIds : selectedId ? [selectedId] : [];
-    if (!effectiveSeeds.length || activating) return;
-    if (!seedIds.length && selectedId) setSeedIds([selectedId]);
-    activateAbortRef.current?.abort();
-    const ac = new AbortController();
-    activateAbortRef.current = ac;
-    setActivating(true);
-    setActivateError(null);
-    try {
-      const res = await api.activateGraph({ seed_ids: effectiveSeeds, max_hops: maxHops, decay }, ac.signal);
-      if (ac.signal.aborted) return;
-      const mergedHops: Record<string, number> = { ...res.min_hops };
-      const mergedActs: Record<string, number> = { ...res.activations };
-      for (const sid of res.seed_ids) {
-        mergedHops[sid] = 0;
-        if (mergedActs[sid] === undefined || mergedActs[sid] <= 0) {
-          mergedActs[sid] = 1.0;
+  const runActivation = useCallback(
+    async (overrideSeeds?: string[]) => {
+      const effectiveSeeds = overrideSeeds?.length ? overrideSeeds : seedIds.length ? seedIds : selectedId ? [selectedId] : [];
+      if (!effectiveSeeds.length) return;
+      if (overrideSeeds?.length) {
+        setSeedIds(overrideSeeds);
+      } else if (!seedIds.length && selectedId) {
+        setSeedIds([selectedId]);
+      }
+      activateAbortRef.current?.abort();
+      const ac = new AbortController();
+      activateAbortRef.current = ac;
+      setActivating(true);
+      setActivateError(null);
+      try {
+        const res = await api.activateGraph({ seed_ids: effectiveSeeds, max_hops: maxHops, decay }, ac.signal);
+        if (ac.signal.aborted) return;
+        const mergedHops: Record<string, number> = { ...res.min_hops };
+        const mergedActs: Record<string, number> = { ...res.activations };
+        for (const sid of res.seed_ids) {
+          mergedHops[sid] = 0;
+          if (mergedActs[sid] === undefined || mergedActs[sid] <= 0) {
+            mergedActs[sid] = 1.0;
+          }
+        }
+        const normalized: ActivationResult = {
+          seed_ids: res.seed_ids,
+          activations: mergedActs,
+          min_hops: mergedHops,
+        };
+        setActivation(normalized);
+        const maxH = Object.values(mergedHops).reduce((m, v) => Math.max(m, v), 0);
+        if (reducedMotion || maxH === 0) {
+          setPlayHop(maxH);
+          setIsPlaying(false);
+        } else {
+          setPlayHop(0);
+          setIsPlaying(true);
+        }
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setActivateError(e);
+      } finally {
+        if (activateAbortRef.current === ac) {
+          setActivating(false);
         }
       }
-      const normalized: ActivationResult = {
-        seed_ids: res.seed_ids,
-        activations: mergedActs,
-        min_hops: mergedHops,
-      };
-      setActivation(normalized);
-      const maxH = Object.values(mergedHops).reduce((m, v) => Math.max(m, v), 0);
-      if (reducedMotion || maxH === 0) {
-        setPlayHop(maxH);
-        setIsPlaying(false);
-      } else {
-        setPlayHop(0);
-        setIsPlaying(true);
-      }
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") setActivateError(e);
-    } finally {
-      if (!ac.signal.aborted) setActivating(false);
+    },
+    [seedIds, selectedId, maxHops, decay, reducedMotion],
+  );
+
+  const activateSingleNode = useCallback(
+    (id: string) => {
+      setSelectedId(id);
+      setSeedIds([id]);
+      void runActivation([id]);
+    },
+    [runActivation],
+  );
+
+  const handleNodeClick = (id: string, shiftKey: boolean) => {
+    const now = Date.now();
+    if (now < suppressClickUntilRef.current) {
+      suppressClickUntilRef.current = 0;
+      return;
     }
+    const last = lastPointerSelectRef.current;
+    if (last && last.id === id && now - last.time < 260) {
+      lastPointerSelectRef.current = null;
+      return;
+    }
+    selectNodeFromInteraction(id, shiftKey);
+  };
+
+  const handleNodeDoubleClick = (id: string) => {
+    const now = Date.now();
+    if (now < suppressClickUntilRef.current) return;
+    const lastDbl = lastDblActivateRef.current;
+    if (lastDbl && lastDbl.id === id && now - lastDbl.time < 420) {
+      return;
+    }
+    lastDblActivateRef.current = { id, time: now };
+    lastTapRef.current = null;
+    activateSingleNode(id);
+  };
+
+  const runDemoMultiHop = () => {
+    if (!nodes.length || activating) return;
+    let demoId = pickBestMultiHopSeed(visibleNodes, visibleEdges);
+    const hasVisibleEdge = demoId
+      ? visibleEdges.some((e) => e.source === demoId || e.target === demoId)
+      : false;
+    if (!hasVisibleEdge && edges.length > 0) {
+      const globalBest = pickBestMultiHopSeed(nodes, edges);
+      if (globalBest) {
+        demoId = globalBest;
+        setLayerFilter("all");
+        setEnabledRelations({ related: true, elaborates: true, causes: true, contradicts: true });
+      }
+    }
+    if (!demoId) return;
+    setSelectedId(demoId);
+    setSeedIds([demoId]);
+    void runActivation([demoId]);
   };
 
   const clearActivation = () => {
@@ -465,17 +609,18 @@ export default function GraphPage() {
     }
   };
 
-  // 画布指针交互（拖拽画布 / 拖拽节点）
+  // 画布指针交互（拖拽画布 / 拖拽节点；仅位移超阈值后再捕获指针，绝不吞掉单击/双击）
   const onCanvasPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     dragStateRef.current = {
       mode: "pan",
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       origX: transform.x,
       origY: transform.y,
       moved: false,
+      captured: false,
     };
   };
 
@@ -484,45 +629,104 @@ export default function GraphPage() {
     e.stopPropagation();
     const pos = positions[id];
     if (!pos) return;
-    canvasWrapRef.current?.querySelector("svg")?.setPointerCapture(e.pointerId);
-    setDraggingNodeId(id);
     dragStateRef.current = {
       mode: "node",
       id,
+      pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
       origX: pos.x,
       origY: pos.y,
       moved: false,
+      captured: false,
+      shiftKey: e.shiftKey,
     };
   };
 
   const onCanvasPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const d = dragStateRef.current;
-    if (!d) return;
+    if (!d || d.pointerId !== e.pointerId) return;
     if (d.mode === "pan") {
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      if (Math.hypot(dx, dy) > 3) d.moved = true;
+      if (!d.moved) {
+        if (Math.hypot(dx, dy) <= 3) return;
+        d.moved = true;
+        if (!d.captured) {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            d.captured = true;
+          } catch {
+            /* 忽略合成事件无活跃 pointerId 时的捕获异常 */
+          }
+        }
+      }
       setTransform((t) => ({ ...t, x: d.origX + dx, y: d.origY + dy }));
     } else {
+      const screenDist = Math.hypot(e.clientX - d.startClientX, e.clientY - d.startClientY);
+      if (!d.moved) {
+        if (screenDist <= 4) return;
+        d.moved = true;
+        setDraggingNodeId(d.id);
+        if (!d.captured) {
+          try {
+            svgRef.current?.setPointerCapture(e.pointerId);
+            d.captured = true;
+          } catch {
+            /* 忽略合成事件无活跃 pointerId 时的捕获异常 */
+          }
+        }
+      }
       const dx = (e.clientX - d.startClientX) / transform.k;
       const dy = (e.clientY - d.startClientY) / transform.k;
-      if (Math.hypot(e.clientX - d.startClientX, e.clientY - d.startClientY) > 4) d.moved = true;
       setPositions((prev) => ({ ...prev, [d.id]: { x: d.origX + dx, y: d.origY + dy } }));
+    }
+  };
+
+  const releaseDragCapture = (svgEl: SVGSVGElement, pointerId: number, captured: boolean) => {
+    if (!captured) return;
+    try {
+      if (svgEl.hasPointerCapture(pointerId)) {
+        svgEl.releasePointerCapture(pointerId);
+      }
+    } catch {
+      /* 忽略指针已释放 */
     }
   };
 
   const onCanvasPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     const d = dragStateRef.current;
-    if (d?.mode === "node" && d.moved) {
-      suppressClickRef.current = true;
-    }
     dragStateRef.current = null;
     setDraggingNodeId(null);
-    if ((e.currentTarget as Element).hasPointerCapture(e.pointerId)) {
-      (e.currentTarget as Element).releasePointerCapture(e.pointerId);
+    if (!d) return;
+    releaseDragCapture(e.currentTarget, e.pointerId, d.captured);
+
+    if (d.mode === "node") {
+      if (d.moved) {
+        suppressClickUntilRef.current = Date.now() + 260;
+        lastTapRef.current = null;
+        return;
+      }
+      const now = Date.now();
+      const prevTap = lastTapRef.current;
+      if (!d.shiftKey && prevTap && prevTap.id === d.id && now - prevTap.time < 360) {
+        lastTapRef.current = null;
+        lastPointerSelectRef.current = { id: d.id, time: now };
+        lastDblActivateRef.current = { id: d.id, time: now };
+        activateSingleNode(d.id);
+      } else {
+        lastTapRef.current = { id: d.id, time: now };
+        lastPointerSelectRef.current = { id: d.id, time: now };
+        selectNodeFromInteraction(d.id, d.shiftKey);
+      }
     }
+  };
+
+  const onCanvasPointerCancel = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = dragStateRef.current;
+    dragStateRef.current = null;
+    setDraggingNodeId(null);
+    if (d) releaseDragCapture(e.currentTarget, e.pointerId, d.captured);
   };
 
   // 选中节点详情与相邻边
@@ -553,6 +757,16 @@ export default function GraphPage() {
       }))
       .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.hop - b.hop));
   }, [activation, nodeMap]);
+
+  // 检测触发扩散后是否无有效非种子关联邻居
+  const activationHasNoNeighbors = useMemo(() => {
+    if (!activation) return false;
+    const seedSet = new Set(activation.seed_ids);
+    const nonSeedCount = rankedActivations.filter((item) => !seedSet.has(item.id)).length;
+    if (nonSeedCount === 0) return true;
+    const seedHasEdge = edges.some((e) => seedSet.has(e.source) || seedSet.has(e.target));
+    return !seedHasEdge;
+  }, [activation, rankedActivations, edges]);
 
   // 图谱统计
   const stats = graphRes.data?.statistics ?? {};
@@ -783,11 +997,12 @@ export default function GraphPage() {
           ) : (
             <>
               <svg
+                ref={svgRef}
                 className={`block h-full w-full select-none touch-none ${draggingNodeId ? "cursor-grabbing" : "cursor-grab"}`}
                 onPointerDown={onCanvasPointerDown}
                 onPointerMove={onCanvasPointerMove}
                 onPointerUp={onCanvasPointerUp}
-                onPointerCancel={onCanvasPointerUp}
+                onPointerCancel={onCanvasPointerCancel}
                 role="img"
                 aria-label={`记忆关联图谱，当前显示 ${visibleNodes.length} 个节点和 ${visibleEdges.length} 条边`}
               >
@@ -883,13 +1098,29 @@ export default function GraphPage() {
                       return (
                         <g
                           key={n.id}
+                          data-node-id={n.id}
                           transform={`translate(${pos.x}, ${pos.y})`}
                           opacity={opacity}
-                          className="cursor-pointer"
+                          className="cursor-pointer outline-none"
+                          tabIndex={0}
+                          role="button"
+                          aria-pressed={isSelected}
+                          aria-label={`记忆节点：${truncate(n.content, 24)}（${LAYER_LABEL[isArchived(n) ? "archived" : n.layer] ?? n.layer}）`}
                           onPointerDown={(e) => onNodePointerDown(e, n.id)}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleNodeClick(n.id, e.shiftKey);
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            handleNodeDoubleClick(n.id);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              selectNodeFromInteraction(n.id, e.shiftKey);
+                            }
                           }}
                         >
                           {/* 扩散跳数/选中外环 */}
@@ -1059,7 +1290,7 @@ export default function GraphPage() {
             </div>
 
             <p className="text-[11.5px] leading-relaxed text-muted">
-              单击节点选中，按住 <kbd className="rounded border border-line bg-subtle px-1 py-0.5 text-[10.5px]">Shift</kbd> 点击或在下方详情中勾选，可组合多个种子节点。
+              单击节点设为种子，双击直接触发扩散；按住 <kbd className="rounded border border-line bg-subtle px-1 py-0.5 text-[10.5px]">Shift</kbd> 点击或在下方详情中可组合多个种子。
             </p>
 
             {/* 种子节点列表 */}
@@ -1121,17 +1352,39 @@ export default function GraphPage() {
               </label>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-primary w-full"
-              disabled={activating || (!seedIds.length && !selectedId)}
-              onClick={runActivation}
-            >
-              <Play size={13} aria-hidden />
-              {activating ? "扩散计算中…" : "触发 BFS 激活扩散"}
-            </button>
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                className="btn btn-primary w-full"
+                disabled={activating || (!seedIds.length && !selectedId)}
+                onClick={() => void runActivation()}
+              >
+                <Play size={13} aria-hidden />
+                {activating ? "扩散计算中…" : "触发 BFS 激活扩散"}
+              </button>
 
-            {activateError !== null && <ErrorBox error={activateError} onRetry={runActivation} />}
+              <button
+                type="button"
+                className="btn w-full"
+                disabled={activating || !nodes.length}
+                onClick={runDemoMultiHop}
+              >
+                <Wand2 size={13} aria-hidden />
+                一键示范多跳扩散
+              </button>
+            </div>
+
+            {activationHasNoNeighbors && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-md border border-warn/35 bg-warn/10 px-2.5 py-2 text-[12px] leading-relaxed text-warn"
+              >
+                <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
+                <span>该节点暂无关联边，可换选带连线的节点或点击‘一键示范多跳扩散’</span>
+              </div>
+            )}
+
+            {activateError !== null && <ErrorBox error={activateError} onRetry={() => void runActivation()} />}
           </section>
 
           {/* 2. 选中节点详情 */}
@@ -1214,7 +1467,9 @@ export default function GraphPage() {
                     <span className="tabular-nums text-muted">{adjacentEdges.length} 条</span>
                   </div>
                   {adjacentEdges.length === 0 ? (
-                    <p className="text-[12px] text-muted">该节点暂无关联边。</p>
+                    <p className="text-[12px] leading-relaxed text-muted">
+                      该节点暂无关联边，可换选带连线的节点或点击‘一键示范多跳扩散’。
+                    </p>
                   ) : (
                     <ul className="max-h-44 space-y-1 overflow-y-auto pr-0.5">
                       {adjacentEdges.map(({ edge, neighborId, direction }, i) => {

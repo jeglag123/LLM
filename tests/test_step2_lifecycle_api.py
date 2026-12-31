@@ -323,7 +323,7 @@ def test_api_retrieval_overrides_in_parallel_and_configs(api_client):
             "alpha": alpha, "beta": 0, "gamma": 0, "delta": 0, "epsilon": 1,
         }})
         assert response.status_code == 200
-        assert response.json()["results"][0]["bm25"] == 1
+        assert response.json()["results"][0]["bm25"] == pytest.approx(2 / 3)
         return response.json()["effective_weights"]["alpha"]
     with ThreadPoolExecutor(max_workers=4) as pool:
         pending = [pool.submit(lookup, alpha) for alpha in (1.0, 3.0)]

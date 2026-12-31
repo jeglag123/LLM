@@ -331,7 +331,7 @@ def test_baseline_bm25_only_does_not_call_vector_search() -> None:
 
     hits = bm25_only.retrieve("CUDA 12.4", final_k=10)
     assert [h.memory_id for h in hits] == ["lex_hit"]
-    assert hits[0].score_bm25 == 1.0
+    assert hits[0].score_bm25 == pytest.approx(760 / 1041)
     assert bm25_only.retrieve("完全不存在的词条XYZ", final_k=10) == []
 
 

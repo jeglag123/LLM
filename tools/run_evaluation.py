@@ -10,6 +10,7 @@
 运行方式：
     python tools/run_evaluation.py --dataset chinese_longmem --ablation
     python tools/run_evaluation.py --dataset locomo_subset --ablation
+    python tools/run_evaluation.py --dataset locomo_official --ablation
     python tools/run_evaluation.py --dataset all --ablation
 """
 
@@ -20,7 +21,6 @@ import json
 import logging
 import os
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,63 +35,19 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.embedding.model import EmbeddingModel
-from src.evaluation.benchmark import BenchmarkMetrics, BenchmarkRunner
+from src.evaluation.benchmark import BenchmarkRunner
 
 logger = logging.getLogger(__name__)
 
-ALL_DATASETS: tuple[str, ...] = ("chinese_longmem", "locomo_subset", "builtin", "extended")
+ALL_DATASETS: tuple[str, ...] = ("chinese_longmem", "locomo_subset", "locomo_official")
 
 
 def _write_combined_ablation_markdown(output_dir: Path) -> Path:
-    """将 output/evaluations/ 中所有最新消融套件报告合并写入 ablation_comparison.md。"""
+    """将 output/evaluations/ 中所有最新消融套件报告合并写入 ablation_comparison.md（含三阶段演进表）。"""
     output_dir.mkdir(parents=True, exist_ok=True)
-    sections: list[str] = [
-        "# LongMem Agent 五信号混合检索消融实验报告",
-        "",
-        f"> 生成时间 (UTC): {datetime.now(timezone.utc).isoformat()}",
-        "",
-    ]
-
-    suite_files = sorted(output_dir.glob("ablation_suite_*.json"))
-    for suite_file in suite_files:
-        try:
-            payload = json.loads(suite_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            logger.warning("读取消融套件报告失败 (%s): %s", suite_file.name, exc)
-            continue
-
-        dataset_name = str(payload.get("dataset", suite_file.stem))
-        raw_ablations = payload.get("ablations", [])
-        if not isinstance(raw_ablations, list) or not raw_ablations:
-            continue
-
-        metrics_objs = [
-            BenchmarkMetrics(
-                dataset_name=str(item.get("dataset_name", dataset_name)),
-                method_name=str(item.get("method_name", "")),
-                recall_at_1=float(item.get("recall_at_1", 0.0)),
-                recall_at_5=float(item.get("recall_at_5", 0.0)),
-                recall_at_10=float(item.get("recall_at_10", 0.0)),
-                mrr=float(item.get("mrr", 0.0)),
-                ndcg_at_5=float(item.get("ndcg_at_5", 0.0)),
-                ndcg_at_10=float(item.get("ndcg_at_10", 0.0)),
-                token_efficiency=float(item.get("token_efficiency", 0.0)),
-                avg_latency_ms=float(item.get("avg_latency_ms", 0.0)),
-                total_queries=int(item.get("num_queries", item.get("total_queries", 0))),
-                timestamp=str(item.get("timestamp", "")),
-                category_breakdown=dict(item.get("category_breakdown", {})),
-            )
-            for item in raw_ablations
-        ]
-        sections.append(
-            BenchmarkRunner.render_ablation_markdown(
-                metrics_objs,
-                title=f"## 数据集: {dataset_name}",
-            )
-        )
-
+    md_text = BenchmarkRunner.render_combined_ablation_markdown(output_dir)
     md_path = output_dir / "ablation_comparison.md"
-    md_path.write_text("\n".join(sections), encoding="utf-8")
+    md_path.write_text(md_text, encoding="utf-8")
     logger.info("已更新汇总消融对比表: %s", md_path)
     return md_path
 
@@ -105,7 +61,7 @@ def run_evaluation(
     在隔离沙箱中运行单个或全部数据集评测，并输出可复现 JSON 报告与 Markdown 对比表。
 
     Args:
-        dataset: 数据集名称 ("builtin" | "extended" | "chinese_longmem" | "locomo_subset" | "all")
+        dataset: 数据集名称 ("builtin" | "extended" | "chinese_longmem" | "locomo_subset" | "locomo_official" | "all")
         run_ablation: 是否运行完整 8 组消融与基线实验
         embedder: 可选复用已加载的嵌入模型实例
 
@@ -213,19 +169,14 @@ def run_evaluation(
     return all_reports
 
 
-def main(argv: list[str] | None = None) -> int:
-    """命令行入口。"""
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s",
-        datefmt="%H:%M:%S",
-    )
+def build_parser() -> argparse.ArgumentParser:
+    """构造命令行参数解析器。"""
     parser = argparse.ArgumentParser(description="LongMem Agent 科研级沙箱评测运行器")
     parser.add_argument(
         "--dataset",
         "-d",
         default="chinese_longmem",
-        choices=["builtin", "extended", "chinese_longmem", "locomo_subset", "all"],
+        choices=["builtin", "extended", "chinese_longmem", "locomo_subset", "locomo_official", "all"],
         help="评测数据集 (默认: chinese_longmem)",
     )
     parser.add_argument(
@@ -234,6 +185,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="是否运行完整 8 组消融与基线实验",
     )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    """命令行入口。"""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    parser = build_parser()
     args = parser.parse_args(argv)
     run_evaluation(dataset=args.dataset, run_ablation=args.ablation)
     return 0

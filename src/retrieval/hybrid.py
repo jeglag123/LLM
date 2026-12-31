@@ -257,11 +257,13 @@ class HybridRetriever:
         weight_sum = semantic_weight + lexical_weight
         if weight_sum <= 0:
             return {}
+        # A reference BM25 match counts as full lexical evidence for seeding.
+        lexical_scale = 1.0 + self._bm25.saturation_ratio if self._bm25 is not None else 1.0
         relevant = []
         for doc_id, entry in candidates.items():
             # _semantic_score already returns zero-clipped non-negative cosine in [0, 1].
             similarity = self._semantic_score(entry, query_vec) if semantic_weight > 0 else 0.0
-            lexical = self._clamp_unit(bm25_scores.get(doc_id, 0.0))
+            lexical = self._clamp_unit(bm25_scores.get(doc_id, 0.0) * lexical_scale)
             relevance = (semantic_weight * similarity + lexical_weight * lexical) / weight_sum
             if relevance > 0.35:
                 relevant.append((doc_id, min(1.0, relevance)))
@@ -330,7 +332,7 @@ class HybridRetriever:
              由查询相关种子出发的 BFS 激活扩散值 ∈ [0, 1]
 
           5. bm25(m,q) — BM25 关键词匹配（查询相关证据）
-             按查询最高 BM25 得分归一化到 [0, 1]
+             以查询词的 IDF 总和 Q_ref 为参考，默认用 s / (s + 0.5 * Q_ref) 绝对饱和归一化到 [0, 1)
 
         每个信号可独立开关，关闭时该项贡献为零。
         """
@@ -350,19 +352,19 @@ class HybridRetriever:
             r.score_sim = self._semantic_score(entry, query_vec)
 
         # ===== Signal 2: 时间衰减 recency =====
-        if self.enable_recency and self._forgetting:
-            try:
-                t_last = datetime.fromisoformat(entry.last_recalled)
-                delta_days = (now - t_last).total_seconds() / 86400.0
-                r.days_since_recall = delta_days
+        try:
+            t_last = datetime.fromisoformat(entry.last_recalled)
+            delta_days = (now - t_last).total_seconds() / 86400.0
+            r.days_since_recall = delta_days
+            if self.enable_recency and self._forgetting:
                 r.retrievability = self._forgetting.compute_retrievability(
                     delta_days, entry.stability or 1.0
                 )
                 r.score_recency = self._clamp_unit(r.retrievability)  # R 值本身就是 [0,1]
-            except (ValueError, TypeError):
+            elif self.enable_recency:
                 r.score_recency = 0.5
-        elif self.enable_recency:
-            r.score_recency = 0.5
+        except (ValueError, TypeError):
+            r.score_recency = 0.5 if self.enable_recency else 0.0
 
         # ===== Signal 3: 重要性 imp =====
         if self.enable_importance:

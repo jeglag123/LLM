@@ -19,7 +19,7 @@ Layer = Literal["episodic", "semantic"]
 FilterLayer = Literal["all", "episodic", "semantic", "archived"]
 SortField = Literal["timestamp", "importance", "retrievability", "recall_count"]
 Signal = Literal["semantic", "recency", "importance", "graph_activation", "bm25"]
-Dataset = Literal["builtin", "extended", "chinese_longmem", "locomo_subset"]
+Dataset = Literal["builtin", "extended", "chinese_longmem", "locomo_subset", "locomo_official"]
 Tau = Annotated[float, Field(gt=0, le=36500, allow_inf_nan=False)]
 Boost = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 
@@ -102,6 +102,29 @@ class Hit(BaseModel):
     graph_hops: int
     days_since_recall: float
     retrievability: Unit
+
+
+class CompareRequest(Input):
+    message: Text
+    conversation_id: ID | None = None
+    top_k: Annotated[int, Field(ge=1, le=20)] = 5
+
+
+class CompareBaseline(BaseModel):
+    reply: str
+    tokens_used: int
+    latency_ms: float
+    model: str
+
+
+class CompareEnhanced(CompareBaseline):
+    retrieved_memories: list[Hit]
+
+
+class CompareResponse(BaseModel):
+    message: str
+    baseline: CompareBaseline
+    memory_enhanced: CompareEnhanced
 
 
 class ChatResponse(BaseModel):
@@ -208,6 +231,106 @@ class MemoryPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class MemoryGroup(BaseModel):
+    group_id: str
+    match_type: Literal["single", "exact", "similar"]
+    representative: MemoryView
+    members: list[MemoryView]
+    count: int
+    max_similarity: Unit
+
+
+class MemoryGroupPage(BaseModel):
+    groups: list[MemoryGroup]
+    total_groups: int
+    total_memories: int
+    limit: int
+    offset: int
+    threshold: Unit
+
+
+PresetMode = Literal["replace", "append"]
+PresetAge = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class DemoPresetMemory(Input):
+    id: ID
+    content: Annotated[str, StringConstraints(min_length=1)]
+    layer: Layer
+    status: Literal["active", "archived"]
+    importance: Importance
+    days_ago: PresetAge
+    last_recalled_days_ago: PresetAge
+    recall_count: Annotated[int, Field(ge=0)]
+    tags: list[Tag]
+    keywords: list[Annotated[str, StringConstraints(pattern=r"^[^|]+$")]]
+
+    @model_validator(mode="after")
+    def validate_memory(self) -> DemoPresetMemory:
+        """Validate text and recall chronology while preserving the original content."""
+        if not self.content.strip() or self.last_recalled_days_ago > self.days_ago:
+            raise ValueError("invalid preset memory")
+        return self
+
+
+class DemoPresetEdge(Input):
+    source: ID
+    target: ID
+    relation: Literal["related", "elaborates", "causes", "contradicts"]
+    weight: Unit
+
+
+class DemoPreset(Input):
+    id: ID
+    name: Title
+    description: str
+    recommended_queries: list[Text]
+    memories: list[DemoPresetMemory]
+    edges: list[DemoPresetEdge]
+
+    @model_validator(mode="after")
+    def validate_links(self) -> DemoPreset:
+        """Require unique node IDs and one edge per ordered pair of preset nodes."""
+        ids = {memory.id for memory in self.memories}
+        pairs = {(edge.source, edge.target) for edge in self.edges}
+        if len(ids) != len(self.memories) or len(pairs) != len(self.edges):
+            raise ValueError("duplicate preset nodes or edges")
+        if any(source not in ids or target not in ids for source, target in pairs):
+            raise ValueError("invalid preset edge endpoint")
+        return self
+
+
+class DemoPresetSummary(BaseModel):
+    id: str
+    name: str
+    description: str
+    memory_count: int
+    edge_count: int
+    recommended_queries: list[str]
+
+
+class DemoPresetList(BaseModel):
+    presets: list[DemoPresetSummary]
+
+
+class DemoLoadRequest(Input):
+    preset_id: ID = "daily_demo_preset"
+    mode: PresetMode = "replace"
+
+
+class DemoLoadResult(BaseModel):
+    preset_id: str
+    mode: PresetMode
+    loaded_memories: int
+    loaded_edges: int
+    recommended_queries: list[str]
+
+
+class DemoResetResult(BaseModel):
+    cleared_memories: int
+    cleared_conversations: int
 
 
 class MemoryDeleted(BaseModel):
@@ -381,3 +504,29 @@ class EvaluationReport(BaseModel):
 
 class EvaluationReports(BaseModel):
     reports: list[EvaluationReport]
+
+
+EvolutionStageKey = Literal["pre_calibration", "stage1_cosine_gate", "stage2_bm25_saturation"]
+
+
+class EvolutionStageMetric(BaseModel):
+    stage: EvolutionStageKey
+    label: str
+    ablation_full_mrr: float
+    ablation_full_r1: float
+    ablation_full_r5: float
+    ablation_full_ndcg5: float
+    ablation_no_bm25_mrr: float
+    baseline_vector_mrr: float
+    baseline_bm25_mrr: float
+
+
+class EvolutionDataset(BaseModel):
+    dataset: str
+    label: str
+    num_queries: int
+    stages: list[EvolutionStageMetric]
+
+
+class EvaluationEvolution(BaseModel):
+    datasets: list[EvolutionDataset]

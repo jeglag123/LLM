@@ -1,8 +1,9 @@
 import type {
-  ActivationRequest, ActivationResult, ArchiveResult, ChatRequest, ConfigPatch,
-  ConversationDeleted, ConversationDetail, ConversationSummary, DistillResult,
-  EvaluationReports, EvaluationRequest, EvaluationResult, GraphView, Health,
-  MemoryCreate, MemoryPage, MemoryPatch, MemoryQuery, MemoryView, RebuildResult,
+  ActivationRequest, ActivationResult, ArchiveResult, ChatRequest, CompareRequest, CompareResponse,
+  ConfigPatch, ConversationDeleted, ConversationDetail, ConversationSummary, DemoPresetsResponse,
+  DemoResetResponse, DistillResult, EvaluationEvolution, EvaluationReports, EvaluationRequest, EvaluationResult,
+  GraphView, Health, LoadPresetRequest, LoadPresetResponse, MemoryCreate, MemoryGroupPage,
+  MemoryGroupQuery, MemoryPage, MemoryPatch, MemoryQuery, MemoryView, RebuildResult,
   RetrievalConfig, RetrievalRequest, RetrievalResponse, Simulation, SimulationParams, StreamFrame,
 } from "../types/api";
 
@@ -65,6 +66,8 @@ export const api = {
 
   listMemories: (q: MemoryQuery, signal?: AbortSignal) =>
     request<MemoryPage>(`/memories${qs({ ...q })}`, undefined, signal),
+  listMemoryGroups: (q: MemoryGroupQuery, signal?: AbortSignal) =>
+    request<MemoryGroupPage>(`/memories/groups${qs({ ...q })}`, undefined, signal),
   createMemory: (b: MemoryCreate) => request<MemoryView>("/memories", { method: "POST", json: b }),
   patchMemory: (id: string, b: MemoryPatch) => request<MemoryView>(`/memories/${encodeURIComponent(id)}`, { method: "PATCH", json: b }),
   deleteMemory: (id: string, hard: boolean) => request<{ id: string; hard: boolean }>(`/memories/${encodeURIComponent(id)}${qs({ hard: String(hard) })}`, { method: "DELETE" }),
@@ -72,6 +75,14 @@ export const api = {
   archiveScan: (threshold?: number) => request<ArchiveResult>("/memories/archive-scan", { method: "POST", json: threshold === undefined ? {} : { threshold } }),
   distill: (min_age_days: number, min_cluster_size: number) =>
     request<DistillResult>("/memories/distill", { method: "POST", json: { min_age_days, min_cluster_size } }),
+
+  compareChat: (b: CompareRequest, signal?: AbortSignal) =>
+    request<CompareResponse>("/chat/compare", { method: "POST", json: b }, signal),
+
+  listDemoPresets: (signal?: AbortSignal) => request<DemoPresetsResponse>("/demo/presets", undefined, signal),
+  loadDemoPreset: (b: LoadPresetRequest, signal?: AbortSignal) =>
+    request<LoadPresetResponse>("/demo/load-preset", { method: "POST", json: b }, signal),
+  resetDemo: (signal?: AbortSignal) => request<DemoResetResponse>("/demo/reset", { method: "POST" }, signal),
 
   search: (b: RetrievalRequest, signal?: AbortSignal) => request<RetrievalResponse>("/retrieval/search", { method: "POST", json: b }, signal),
 
@@ -84,6 +95,8 @@ export const api = {
     request<Simulation>(`/forgetting/simulate${qs({ ...p })}`, undefined, signal),
 
   getEvaluationReports: (signal?: AbortSignal) => request<EvaluationReports>("/evaluation/reports", undefined, signal),
+  getEvaluationEvolution: (signal?: AbortSignal) =>
+    request<EvaluationEvolution>("/evaluation/evolution", undefined, signal),
   runEvaluation: (b: EvaluationRequest, signal?: AbortSignal) =>
     request<EvaluationResult>("/evaluation/run", { method: "POST", json: b }, signal),
 };

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import copy
 import logging
 from collections.abc import AsyncIterator
 from contextlib import aclosing
@@ -18,10 +17,9 @@ from ..agent.conversation import ConversationAgent
 from ..agent.session_store import Session
 from ..memory.forgetting import ForgettingMechanism
 from ..memory.storage import MemoryEntry
-from ..retrieval.bm25 import BM25Scorer
 from ..retrieval.hybrid import HybridRetriever, RetrievalResult
 from . import schemas as model
-from .services import SIGNALS, Services
+from .services import SIGNALS, Services, copy_retriever
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -44,11 +42,11 @@ def require_session(ctx: Services, conv_id: str) -> Session:
     return session
 
 
-async def resolve_chat(ctx: Services, data: model.ChatRequest) -> str:
+def resolve_chat(ctx: Services, data: model.ChatRequest) -> str:
     """Allocate an ID for an omitted session and reject an unknown supplied ID."""
     if data.conversation_id is None:
-        return (await asyncio.to_thread(ctx.sessions.create, data.message[:80])).id
-    await asyncio.to_thread(require_session, ctx, data.conversation_id)
+        return ctx.sessions.create(data.message[:80]).id
+    require_session(ctx, data.conversation_id)
     return data.conversation_id
 
 
@@ -86,9 +84,10 @@ def conversations(ctx: Context) -> list[dict]:
 
 
 @router.post("/conversations", response_model=model.ConversationSummary, status_code=201)
-def create_conversation(ctx: Context, data: model.NewConversation | None = None) -> dict:
+async def create_conversation(ctx: Context, data: model.NewConversation | None = None) -> dict:
     """Create an empty conversation with an optional title."""
-    return ctx.sessions.create(data.title if data and data.title else "新对话").summary()
+    async with ctx.conversation_activity():
+        return ctx.sessions.create(data.title if data and data.title else "新对话").summary()
 
 
 @router.get("/conversations/{conv_id}", response_model=model.ConversationDetail)
@@ -101,9 +100,9 @@ def conversation(ctx: Context, conv_id: model.ID) -> dict:
 @router.delete("/conversations/{conv_id}", response_model=model.ConversationDeleted)
 async def delete_conversation(ctx: Context, conv_id: model.ID, delete_memories: bool = False) -> dict:
     """Wait for the conversation's writes before deleting its history and optional memories."""
-    async with ctx.conversation(conv_id):
+    async with ctx.conversation_activity(), ctx.conversation(conv_id):
         await asyncio.to_thread(require_session, ctx, conv_id)
-        await ctx.agent.flush_pending_writes(conv_id)
+        await asyncio.shield(ctx.agent.flush_pending_writes(conv_id))
         count = await asyncio.to_thread(ctx.agent.delete_conversation_memories, conv_id) if delete_memories else 0
         await asyncio.to_thread(ctx.sessions.delete, conv_id)
     return {"id": conv_id, "deleted": True, "deleted_memories": count}
@@ -112,16 +111,17 @@ async def delete_conversation(ctx: Context, conv_id: model.ID, delete_memories: 
 @router.post("/chat", response_model=model.ChatResponse)
 async def chat(ctx: Context, data: model.ChatRequest) -> dict:
     """Persist a complete response. Pending background memory writes have no returned IDs."""
-    conv_id = await resolve_chat(ctx, data)
-    async with ctx.conversation(conv_id):
-        session = await asyncio.to_thread(require_session, ctx, conv_id)
-        result = await ctx.agent.turn(
-            data.message, conversation_id=conv_id, use_react=data.use_react, async_write=data.async_write,
-            history=[asdict(message) for message in session.messages],
-        )
-        if result.error:
-            raise HTTPException(502, "chat_failed")
-        await asyncio.to_thread(ctx.sessions.append_turn, conv_id, data.message, result.response)
+    async with ctx.conversation_activity():
+        conv_id = resolve_chat(ctx, data)
+        async with ctx.conversation(conv_id):
+            session = await asyncio.to_thread(require_session, ctx, conv_id)
+            result = await ctx.agent.turn(
+                data.message, conversation_id=conv_id, use_react=data.use_react, async_write=data.async_write,
+                history=[asdict(message) for message in session.messages],
+            )
+            if result.error:
+                raise HTTPException(502, "chat_failed")
+            await asyncio.to_thread(ctx.sessions.append_turn, conv_id, data.message, result.response)
     return {"conversation_id": conv_id, **asdict(result)}
 
 
@@ -144,12 +144,13 @@ async def chat(ctx: Context, data: model.ChatRequest) -> dict:
 )
 async def chat_stream(ctx: Context, data: model.ChatRequest) -> StreamingResponse:
     """Emit the terminal event only after storing the complete reply and memory result."""
-    conv_id = await resolve_chat(ctx, data)
+    async with ctx.conversation_activity():
+        conv_id = resolve_chat(ctx, data)
 
     async def generate() -> AsyncIterator[str]:
         """Hold the session gate while streaming and close the Agent on disconnect."""
         try:
-            async with ctx.conversation(conv_id):
+            async with ctx.conversation_activity(), ctx.conversation(conv_id):
                 session = await asyncio.to_thread(require_session, ctx, conv_id)
                 async with aclosing(ctx.agent.turn_stream(
                     data.message, conversation_id=conv_id, use_react=data.use_react, async_write=data.async_write,
@@ -167,6 +168,25 @@ async def chat_stream(ctx: Context, data: model.ChatRequest) -> StreamingRespons
     return StreamingResponse(generate(), media_type="text/event-stream", headers={
         "X-Conversation-ID": conv_id, "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
     })
+
+
+@router.post("/chat/compare", response_model=model.CompareResponse)
+async def compare_chat(ctx: Context, data: model.CompareRequest) -> model.CompareResponse:
+    """Compare the two prompts without saving a chat or updating recall metadata."""
+    if data.conversation_id is not None:
+        await asyncio.to_thread(require_session, ctx, data.conversation_id)
+    try:
+        hits = await asyncio.to_thread(ctx.comparison_hits, data.message, data.conversation_id, data.top_k)
+        baseline, enhanced = await ctx.compare(data.message, hits)
+    except Exception as error:
+        logger.warning("对话对比失败 (%s)", type(error).__name__)
+        raise HTTPException(502, "chat_failed") from None
+    return model.CompareResponse(
+        message=data.message, baseline=baseline,
+        memory_enhanced=model.CompareEnhanced(
+            **enhanced.model_dump(), retrieved_memories=[model.Hit(**hit_view(hit)) for hit in hits],
+        ),
+    )
 
 
 def sse(conv_id: str, event: dict) -> str:
@@ -188,6 +208,27 @@ def memory_view(agent: ConversationAgent, entry: MemoryEntry) -> dict:
     }
 
 
+def filtered_memories(
+    agent: ConversationAgent, layer: model.FilterLayer, search: str | None, tag: str | None,
+    min_importance: float | None, sort_by: model.SortField,
+) -> list[tuple[MemoryEntry, dict]]:
+    """Read and order the complete set of memories matching the shared list filters."""
+    with agent.memory_lock:
+        store = agent._get_store()
+        entries = [] if layer == "archived" else store.get_all_active(None if layer == "all" else layer)
+        if layer in {"all", "archived"}:
+            entries.extend(store.get_archived())
+        items = [
+            (entry, memory_view(agent, entry)) for entry in entries
+            if (not search or search.casefold() in entry.content.casefold())
+            and (not tag or tag in entry.tags)
+            and (min_importance is None or entry.importance >= min_importance)
+        ]
+        items.sort(key=lambda item: item[0].id)
+        items.sort(key=lambda item: item[1][sort_by], reverse=True)
+        return items
+
+
 @router.get("/memories", response_model=model.MemoryPage)
 def memories(
     ctx: Context, layer: model.FilterLayer = "all",
@@ -198,21 +239,55 @@ def memories(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict:
     """Filter by layer, content, tag and importance, then sort and page."""
-    agent = ctx.agent
-    with agent.memory_lock:
-        store = agent._get_store()
-        entries = [] if layer == "archived" else store.get_all_active(None if layer == "all" else layer)
-        if layer in {"all", "archived"}:
-            entries.extend(store.get_archived())
-        items = [
-            memory_view(agent, entry) for entry in entries
-            if (not search or search.casefold() in entry.content.casefold())
-            and (not tag or tag in entry.tags)
-            and (min_importance is None or entry.importance >= min_importance)
-        ]
-        items.sort(key=lambda item: item["id"])
-        items.sort(key=lambda item: item[sort_by], reverse=True)
-        return {"items": items[offset:offset + limit], "total": len(items), "limit": limit, "offset": offset}
+    items = filtered_memories(ctx.agent, layer, search, tag, min_importance, sort_by)
+    return {"items": [view for _, view in items[offset:offset + limit]],
+            "total": len(items), "limit": limit, "offset": offset}
+
+
+@router.get("/memories/groups", response_model=model.MemoryGroupPage)
+def memory_groups(
+    ctx: Context, layer: model.FilterLayer = "all",
+    q: Annotated[str | None, Query(max_length=8000)] = None,
+    tag: Annotated[str | None, Query(max_length=80)] = None,
+    min_importance: model.Importance | None = None,
+    sort: model.SortField = "timestamp",
+    threshold: Annotated[float, Query(ge=0.5, le=1, allow_inf_nan=False)] = 0.85,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """Group the full filtered result and paginate groups with all their original members."""
+    items = filtered_memories(ctx.agent, layer, q, tag, min_importance, sort)
+    groups: list[list[tuple[MemoryEntry, dict, str]]] = []
+    exact_groups: dict[str, list[tuple[MemoryEntry, dict, str]]] = {}
+    for entry, view in items:
+        normalized = " ".join(entry.content.split()).lower()
+        group = exact_groups.get(normalized)
+        if group is None:
+            group = next((
+                candidate for candidate in groups
+                if HybridRetriever._semantic_score(candidate[0][0], entry.embedding) >= threshold
+            ), None)
+        if group is None:
+            group = []
+            groups.append(group)
+        group.append((entry, view, normalized))
+        exact_groups[normalized] = group
+
+    page = []
+    for group in groups[offset:offset + limit]:
+        first, representative, normalized = group[0]
+        match_type = "single"
+        similarity = 1.0
+        if len(group) > 1:
+            match_type = "exact"
+            if any(text != normalized for _, _, text in group[1:]):
+                match_type = "similar"
+                similarity = max(HybridRetriever._semantic_score(first, entry.embedding) for entry, _, _ in group[1:])
+        page.append({
+            "group_id": f"grp_{first.id}", "match_type": match_type, "representative": representative,
+            "members": [view for _, view, _ in group], "count": len(group), "max_similarity": similarity,
+        })
+    return {"groups": page, "total_groups": len(groups), "total_memories": len(items),
+            "limit": limit, "offset": offset, "threshold": threshold}
 
 
 def validate_tags(tags: list[str]) -> None:
@@ -304,9 +379,7 @@ def retrieval_search(ctx: Context, data: model.RetrievalRequest) -> dict:
     agent = ctx.agent
     with agent.memory_lock:
         base = agent._get_retriever()
-        retriever = copy.copy(base)
-        retriever._bm25 = BM25Scorer(base._bm25.k1, base._bm25.b)
-        retriever._ablation_baseline = None
+        retriever = copy_retriever(base)
         effective = data.weights.model_dump() if data.weights else weights(base)
         for signal, weight in SIGNALS.items():
             enabled = getattr(base, f"enable_{signal}") and signal not in data.disable_signals
@@ -358,6 +431,28 @@ def rebuild_graph(ctx: Context) -> dict:
     """Rebuild the local memory graph and persist it."""
     with ctx.agent.memory_lock:
         return {"nodes": ctx.agent.rebuild_graph_from_store()}
+
+
+@router.get("/demo/presets", response_model=model.DemoPresetList)
+def demo_presets(ctx: Context) -> model.DemoPresetList:
+    """List the available local presets."""
+    return model.DemoPresetList(presets=ctx.list_presets())
+
+
+@router.post("/demo/load-preset", response_model=model.DemoLoadResult)
+async def load_demo_preset(ctx: Context, data: model.DemoLoadRequest | None = None) -> model.DemoLoadResult:
+    """Load a validated preset and apply its selected write mode."""
+    options = data or model.DemoLoadRequest()
+    preset = await asyncio.to_thread(ctx.get_preset, options.preset_id)
+    if preset is None:
+        raise HTTPException(404, "not_found")
+    return await ctx.apply_demo(preset, options.mode)
+
+
+@router.post("/demo/reset", response_model=model.DemoResetResult)
+async def reset_demo(ctx: Context) -> model.DemoResetResult:
+    """Clear memory and conversation state after draining pending writes."""
+    return await ctx.apply_demo()
 
 
 def forgetting_config(mechanism: ForgettingMechanism) -> dict:
@@ -434,6 +529,12 @@ def patch_config(ctx: Context, data: model.ConfigPatch) -> dict:
 def reports(ctx: Context) -> dict:
     """Read local evaluation JSON and the existing ablation summary."""
     return {"reports": ctx.read_reports()}
+
+
+@router.get("/evaluation/evolution", response_model=model.EvaluationEvolution)
+def evaluation_evolution(ctx: Context) -> model.EvaluationEvolution:
+    """Read cross-stage retrieval calibration evolution metrics."""
+    return ctx.read_evolution()
 
 
 @router.post("/evaluation/run", response_model=model.EvaluationResult)

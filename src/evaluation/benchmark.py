@@ -5,6 +5,7 @@
   - builtin / extended（轻量内置快速验证集）
   - chinese_longmem（90天中文长期记忆五信号高区分度评测集）
   - locomo_subset（LoCoMo 风格长程多会话评测子集）
+  - locomo_official（官方 ACL 2024 Snap Research LoCoMo 公开多会话真实对话子集）
   - 自定义 JSON / JSONL 评测集
 
 评测指标：
@@ -87,6 +88,131 @@ LEGACY_ABLATION_MATRIX: list[tuple[str, str, list[str], str]] = [
         "hybrid",
     ),
 ]
+
+
+# 三阶段演进对比的固定数据集与阶段定义（与 API 契约及 Markdown 报告保持一致）
+EVOLUTION_DATASETS: tuple[tuple[str, str], ...] = (
+    ("chinese_longmem", "中文长期记忆基准"),
+    ("locomo_official", "官方 ACL 2024 LoCoMo 子集"),
+    ("locomo_subset", "LoCoMo 兼容结构化子集"),
+)
+
+EVOLUTION_STAGES: tuple[tuple[str, str, Optional[str]], ...] = (
+    ("pre_calibration", "基线版（校准前）", "pre_calibration"),
+    ("stage1_cosine_gate", "一阶段（零截断+门控）", "stage1_cosine_gate"),
+    ("stage2_bm25_saturation", "二阶段（+BM25饱和）", None),
+)
+
+
+def _parse_evolution_stage(
+    suite_path: Path,
+    expected_parent: Path,
+    stage_key: str,
+    stage_label: str,
+) -> Optional[tuple[dict[str, Any], int]]:
+    """安全解析单个阶段消融套件 JSON，返回 (stage_metric_dict, num_queries) 或 None。"""
+    if suite_path.is_symlink() or not suite_path.is_file():
+        return None
+    try:
+        if suite_path.resolve().parent != expected_parent:
+            return None
+        if suite_path.stat().st_size > 8 * 1024 * 1024:
+            logger.warning("演进快照文件过大，已跳过: %s", suite_path)
+            return None
+
+        def _reject_constant(value: str) -> None:
+            raise ValueError(f"非法 JSON 常量: {value}")
+
+        payload = json.loads(suite_path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
+    except (OSError, ValueError) as exc:
+        logger.warning("解析演进快照失败 (%s): %s", suite_path, exc)
+        return None
+
+    if not isinstance(payload, dict):
+        return None
+    raw_ablations = payload.get("ablations")
+    if not isinstance(raw_ablations, list):
+        return None
+
+    by_method: dict[str, dict[str, Any]] = {}
+    for item in raw_ablations:
+        if isinstance(item, dict) and isinstance(item.get("method_name"), str):
+            by_method[item["method_name"]] = item
+
+    full = by_method.get("ablation_full")
+    no_bm25 = by_method.get("ablation_no_bm25")
+    vec = by_method.get("baseline_vector_only") or by_method.get("ablation_only_semantic")
+    bm25 = by_method.get("baseline_bm25_only")
+    if not (full and no_bm25 and vec and bm25):
+        logger.warning("演进快照缺少必要消融组，已跳过: %s", suite_path)
+        return None
+
+    try:
+        stage_data: dict[str, Any] = {
+            "stage": stage_key,
+            "label": stage_label,
+            "ablation_full_mrr": float(full["mrr"]),
+            "ablation_full_r1": float(full["recall_at_1"]),
+            "ablation_full_r5": float(full["recall_at_5"]),
+            "ablation_full_ndcg5": float(full["ndcg_at_5"]),
+            "ablation_no_bm25_mrr": float(no_bm25["mrr"]),
+            "baseline_vector_mrr": float(vec["mrr"]),
+            "baseline_bm25_mrr": float(bm25["mrr"]),
+        }
+        numeric_values = [
+            stage_data["ablation_full_mrr"],
+            stage_data["ablation_full_r1"],
+            stage_data["ablation_full_r5"],
+            stage_data["ablation_full_ndcg5"],
+            stage_data["ablation_no_bm25_mrr"],
+            stage_data["baseline_vector_mrr"],
+            stage_data["baseline_bm25_mrr"],
+        ]
+        if not all(math.isfinite(v) for v in numeric_values):
+            return None
+        num_queries = int(full.get("num_queries", full.get("total_queries", 0)))
+        if num_queries <= 0 and isinstance(payload.get("summary"), dict):
+            num_queries = int(payload["summary"].get("num_queries", 0))
+    except (KeyError, TypeError, ValueError) as exc:
+        logger.warning("演进快照指标字段异常 (%s): %s", suite_path, exc)
+        return None
+
+    return stage_data, num_queries
+
+
+def collect_evolution_snapshots(eval_dir: Path) -> list[dict[str, Any]]:
+    """按固定数据集与三阶段顺序扫描只读快照目录，返回结构化演进对比列表。"""
+    root = eval_dir.resolve()
+    if not root.is_dir():
+        return []
+
+    datasets: list[dict[str, Any]] = []
+    for dataset_key, dataset_label in EVOLUTION_DATASETS:
+        stages: list[dict[str, Any]] = []
+        num_queries = 0
+        for stage_key, stage_label, subdir in EVOLUTION_STAGES:
+            parent = (root / subdir).resolve() if subdir else root
+            if subdir and (not parent.is_dir() or parent.parent != root):
+                continue
+            suite_path = parent / f"ablation_suite_{dataset_key}.json"
+            parsed = _parse_evolution_stage(suite_path, parent, stage_key, stage_label)
+            if parsed is None:
+                continue
+            stage_metric, stage_queries = parsed
+            stages.append(stage_metric)
+            if stage_queries > 0:
+                num_queries = stage_queries
+
+        if stages:
+            datasets.append(
+                {
+                    "dataset": dataset_key,
+                    "label": dataset_label,
+                    "num_queries": num_queries,
+                    "stages": stages,
+                }
+            )
+    return datasets
 
 
 @contextmanager
@@ -275,6 +401,7 @@ class BenchmarkRunner:
             "extended": "extended_samples.jsonl",
             "chinese_longmem": "chinese_longmem_eval.json",
             "locomo_subset": "locomo_subset.json",
+            "locomo_official": "locomo_official_subset.json",
             "locomo": "locomo_samples.jsonl",
             "longmemeval_s": "longmemeval_s.jsonl",
             "custom": "custom_benchmark.jsonl",
@@ -1101,6 +1228,141 @@ class BenchmarkRunner:
 
         lines.append("")
         return "\n".join(lines)
+
+    @staticmethod
+    def render_evolution_markdown(eval_dir: Path) -> str:
+        """渲染三阶段演进对比表与基于真实指标的客观机理分析。"""
+        evolution = collect_evolution_snapshots(eval_dir)
+        if not evolution:
+            return ""
+
+        lines: list[str] = [
+            "## 三阶段检索校准演进对比（pre_calibration → stage1_cosine_gate → stage2_bm25_saturation）",
+            "",
+            "| 数据集 | 阶段 | Queries | Full MRR | Full R@1 | Full R@5 | Full NDCG@5 | No-BM25 MRR | Vector-Only MRR | BM25-Only MRR | Full - Vector ΔMRR | Full - No-BM25 ΔMRR |",
+            "|------|------|---------|----------|----------|----------|-------------|-------------|-----------------|---------------|--------------------|---------------------|",
+        ]
+
+        by_dataset: dict[str, dict[str, dict[str, Any]]] = {}
+        for item in evolution:
+            ds_key = str(item["dataset"])
+            ds_label = str(item["label"])
+            nq = int(item["num_queries"])
+            by_dataset[ds_key] = {}
+            for st in item["stages"]:
+                by_dataset[ds_key][str(st["stage"])] = st
+                d_vec = float(st["ablation_full_mrr"]) - float(st["baseline_vector_mrr"])
+                d_nobm25 = float(st["ablation_full_mrr"]) - float(st["ablation_no_bm25_mrr"])
+                lines.append(
+                    f"| {ds_key} ({ds_label}) | {st['label']} | {nq} | "
+                    f"{st['ablation_full_mrr']:.4f} | {st['ablation_full_r1']:.4f} | "
+                    f"{st['ablation_full_r5']:.4f} | {st['ablation_full_ndcg5']:.4f} | "
+                    f"{st['ablation_no_bm25_mrr']:.4f} | {st['baseline_vector_mrr']:.4f} | "
+                    f"{st['baseline_bm25_mrr']:.4f} | {d_vec:+.4f} | {d_nobm25:+.4f} |"
+                )
+
+        lines.extend(["", "## 客观机理分析", ""])
+        for ds_key, ds_label in EVOLUTION_DATASETS:
+            stage_map = by_dataset.get(ds_key)
+            if not stage_map:
+                continue
+            pre = stage_map.get("pre_calibration")
+            s1 = stage_map.get("stage1_cosine_gate")
+            s2 = stage_map.get("stage2_bm25_saturation")
+            if s2 and pre and s1:
+                delta_s1_s2 = s2["ablation_full_mrr"] - s1["ablation_full_mrr"]
+                delta_pre_s2 = s2["ablation_full_mrr"] - pre["ablation_full_mrr"]
+                gap_vec_s2 = s2["ablation_full_mrr"] - s2["baseline_vector_mrr"]
+                gap_nobm25_s2 = s2["ablation_full_mrr"] - s2["ablation_no_bm25_mrr"]
+                lines.append(
+                    f"- **{ds_key}（{ds_label}）**：`ablation_full` MRR 由校准前 `{pre['ablation_full_mrr']:.4f}` "
+                    f"→ 一阶段（余弦零截断+相关性门控）`{s1['ablation_full_mrr']:.4f}` "
+                    f"→ 二阶段（+BM25 查询参考分饱和校准）`{s2['ablation_full_mrr']:.4f}`"
+                    f"（较一阶段 `{delta_s1_s2:+.4f}`，较校准前 `{delta_pre_s2:+.4f}`）。"
+                    f"二阶段下 `ablation_full` 相对 `baseline_vector_only` 差值为 `{gap_vec_s2:+.4f}`，"
+                    f"相对 `ablation_no_bm25` 差值为 `{gap_nobm25_s2:+.4f}`。"
+                )
+            elif s2:
+                gap_vec = s2["ablation_full_mrr"] - s2["baseline_vector_mrr"]
+                gap_bm25 = s2["ablation_full_mrr"] - s2["baseline_bm25_mrr"]
+                gap_nobm25 = s2["ablation_full_mrr"] - s2["ablation_no_bm25_mrr"]
+                lines.append(
+                    f"- **{ds_key}（{ds_label}）**：作为二阶段新接入的外部公开基准，"
+                    f"`ablation_full` MRR 为 `{s2['ablation_full_mrr']:.4f}`"
+                    f"（R@1 `{s2['ablation_full_r1']:.4f}` / R@5 `{s2['ablation_full_r5']:.4f}`），"
+                    f"相对 `baseline_vector_only`（`{s2['baseline_vector_mrr']:.4f}`）差值为 `{gap_vec:+.4f}`，"
+                    f"相对 `baseline_bm25_only`（`{s2['baseline_bm25_mrr']:.4f}`）差值为 `{gap_bm25:+.4f}`，"
+                    f"相对 `ablation_no_bm25`（`{s2['ablation_no_bm25_mrr']:.4f}`）差值为 `{gap_nobm25:+.4f}`。"
+                )
+
+        lines.append("")
+        return "\n".join(lines)
+
+    @classmethod
+    def render_combined_ablation_markdown(cls, output_dir: Path) -> str:
+        """汇总 output_dir 下所有结构化基准消融套件 JSON，并附带三阶段演进对比与客观分析。"""
+        sections: list[str] = [
+            "# LongMem Agent 五信号混合检索消融实验报告",
+            "",
+            f"> 生成时间 (UTC): {datetime.now(timezone.utc).isoformat()}",
+            "",
+        ]
+
+        preferred_order = [ds for ds, _ in EVOLUTION_DATASETS]
+        suite_files_map: dict[str, Path] = {}
+        for suite_file in sorted(output_dir.glob("ablation_suite_*.json")):
+            if suite_file.is_symlink() or not suite_file.is_file():
+                continue
+            ds_name = suite_file.stem.removeprefix("ablation_suite_")
+            suite_files_map[ds_name] = suite_file
+
+        ordered_keys = [k for k in preferred_order if k in suite_files_map] + sorted(
+            k for k in suite_files_map if k not in preferred_order
+        )
+
+        for ds_key in ordered_keys:
+            suite_file = suite_files_map[ds_key]
+            try:
+                payload = json.loads(suite_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                logger.warning("读取消融套件报告失败 (%s): %s", suite_file.name, exc)
+                continue
+
+            dataset_name = str(payload.get("dataset", ds_key))
+            raw_ablations = payload.get("ablations", [])
+            if not isinstance(raw_ablations, list) or not raw_ablations:
+                continue
+
+            metrics_objs = [
+                BenchmarkMetrics(
+                    dataset_name=str(item.get("dataset_name", dataset_name)),
+                    method_name=str(item.get("method_name", "")),
+                    recall_at_1=float(item.get("recall_at_1", 0.0)),
+                    recall_at_5=float(item.get("recall_at_5", 0.0)),
+                    recall_at_10=float(item.get("recall_at_10", 0.0)),
+                    mrr=float(item.get("mrr", 0.0)),
+                    ndcg_at_5=float(item.get("ndcg_at_5", 0.0)),
+                    ndcg_at_10=float(item.get("ndcg_at_10", 0.0)),
+                    token_efficiency=float(item.get("token_efficiency", 0.0)),
+                    avg_latency_ms=float(item.get("avg_latency_ms", 0.0)),
+                    total_queries=int(item.get("num_queries", item.get("total_queries", 0))),
+                    timestamp=str(item.get("timestamp", "")),
+                    category_breakdown=dict(item.get("category_breakdown", {})),
+                )
+                for item in raw_ablations
+            ]
+            sections.append(
+                cls.render_ablation_markdown(
+                    metrics_objs,
+                    title=f"## 数据集: {dataset_name}",
+                )
+            )
+
+        evolution_md = cls.render_evolution_markdown(output_dir)
+        if evolution_md:
+            sections.append(evolution_md)
+
+        return "\n".join(sections)
 
     def _save_ablation_table(
         self,

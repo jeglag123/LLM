@@ -362,3 +362,28 @@ def test_compute_scores_robustness_on_non_finite_and_all_disabled() -> None:
         lexical_score=1.0,
     )
     assert all_off.final_score == 0.0
+
+
+def test_recall_age_remains_visible_when_recency_is_disabled() -> None:
+    """Recency ablation keeps recall age and the stored retrievability for display."""
+    now = datetime.now(timezone.utc)
+    entry = MemoryEntry(
+        id="historical",
+        content="历史记忆",
+        embedding=[1.0, 0.0],
+        last_recalled=(now - timedelta(days=14)).isoformat(),
+        retrievability=0.32,
+    )
+    retriever = HybridRetriever()
+    retriever.bind_components(
+        store=_InMemoryCandidateStore([entry]),
+        embedder=object(),
+        graph=MemoryGraph(),
+        forgetting=ForgettingMechanism(tau_days=14.0),
+    )
+    retriever.set_ablation(["recency"])
+
+    (result,) = retriever.retrieve("历史记忆", query_embedding=[1.0, 0.0])
+    assert result.days_since_recall > 0.0
+    assert result.score_recency == 0.0
+    assert result.retrievability == entry.retrievability

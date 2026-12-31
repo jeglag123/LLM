@@ -33,17 +33,21 @@ class BM25Scorer:
         scorer.add_document("mem_002", "今天天气不错")
 
         scores = scorer.score("211大学 考研")
-        # {"mem_001": 1.0}
+        # {"mem_001": <calibrated score>}
     """
 
-    def __init__(self, k1: float = 1.5, b: float = 0.75) -> None:
+    def __init__(self, k1: float = 1.5, b: float = 0.75, saturation_ratio: float = 0.5) -> None:
         """
         Args:
             k1: 词频饱和参数（默认1.5，控制词频增长收益递减）
             b: 文档长度归一化参数（默认0.75，0=忽略长度，1=完全归一化）
+            saturation_ratio: 查询参考分的饱和系数，必须为有限正数
         """
+        if not math.isfinite(saturation_ratio) or saturation_ratio <= 0:
+            raise ValueError("saturation_ratio must be finite and positive")
         self.k1 = k1
         self.b = b
+        self.saturation_ratio = saturation_ratio
 
         # 文档存储
         self.docs: dict[str, list[str]] = {}  # doc_id -> token列表
@@ -145,7 +149,7 @@ class BM25Scorer:
             top_k: 返回前 K 个结果，None 返回所有命中
 
         Returns:
-            按分数降序排列的匹配，每项除以本查询的全局最高分，值域 [0,1]
+            按分数降序排列的匹配，以查询词的 IDF 总和作为参考分
         """
         if self.N == 0 or self.avg_dl == 0:
             return {}
@@ -155,16 +159,15 @@ class BM25Scorer:
             return {}
 
         scores: dict[str, float] = {}
+        query_reference = 0.0
 
         for term in query_tokens:
-            if term not in self.df or term not in self.tf:
-                continue
-
             # IDF = ln((N - df + 0.5) / (df + 0.5) + 1)
-            df_val = self.df[term]
-            idf = math.log((self.N - df_val + 0.5) / (df_val + 0.5) + 1)
+            df_val = self.df.get(term, 0)
+            idf = math.log1p((self.N - df_val + 0.5) / (df_val + 0.5))
+            query_reference += idf
 
-            for doc_id, tf_val in self.tf[term].items():
+            for doc_id, tf_val in self.tf.get(term, {}).items():
                 dl = self.doc_lengths.get(doc_id, 0)
 
                 # BM25公式: IDF * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * dl/avgdl))
@@ -176,15 +179,25 @@ class BM25Scorer:
                     scores[doc_id] = 0.0
                 scores[doc_id] += idf * tf_component
 
-        # 先按全量命中的最高分归一化，再截取 top_k。
-        if scores:
-            max_score = max(scores.values())
-            if max_score > 0:
-                scores = {k: v / max_score for k, v in scores.items()}
+        if query_reference <= 0:
+            return {}
+        calibrated = {
+            doc_id: self._saturate(raw / query_reference)
+            for doc_id, raw in scores.items()
+        }
 
-        # 按分数排序，取top_k
-        sorted_scores = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
-        return dict(sorted_scores[:top_k])
+        # 极端饱和系数可能让不同分数在浮点精度内相等，仍保留原始 BM25 顺序。
+        ordered = sorted(calibrated, key=lambda doc_id: (-calibrated[doc_id], -scores[doc_id], doc_id))
+        return {doc_id: calibrated[doc_id] for doc_id in ordered[:top_k]}
+
+    def _saturate(self, relative_score: float) -> float:
+        """Map positive matches into the open unit interval without overflow."""
+        if relative_score >= self.saturation_ratio:
+            score = 1.0 / (1.0 + self.saturation_ratio / relative_score)
+        else:
+            ratio = relative_score / self.saturation_ratio
+            score = ratio / (1.0 + ratio)
+        return min(score, math.nextafter(1.0, 0.0))
 
     def get_stats(self) -> dict:
         """获取BM25索引统计"""

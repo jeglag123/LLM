@@ -26,6 +26,10 @@ datasets:
     enabled: true
     data_path: "data/benchmarks/locomo_subset.json"
     description: "LoCoMo 风格长程多会话评测子集（12会话、60条记忆、36条边、28条四分类查询）"
+  locomo_official:
+    enabled: true
+    data_path: "data/benchmarks/locomo_official_subset.json"
+    description: "官方 ACL 2024 Snap Research LoCoMo 公开多会话真实对话子集（conv-26 & conv-30，102 条记忆 / 83 条边 / 56 条 QA）"
   locomo:
     enabled: false
     data_path: "data/benchmarks/locomo_samples.jsonl"

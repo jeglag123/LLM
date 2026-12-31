@@ -180,11 +180,11 @@ def test_sync_opencode_session_and_dotenv(
 
 
 def test_concurrent_fallback_uses_provider_defaults_without_switching(
-    llm_config: Path, monkeypatch: pytest.MonkeyPatch,
+    llm_config: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """While fallback is busy, another request still uses the active provider."""
-    client = LLMClient(str(llm_config))
+    client = LLMClient(str(llm_config), db_path=tmp_path / "concurrent-fallback.sqlite")
     requests = {}
 
     async def run_calls() -> None:
@@ -483,7 +483,7 @@ def test_bm25_rebuild_replaces_index_and_normalizes_deterministically() -> None:
     assert scorer.score("python") == {}
     scores = scorer.score("golang")
     assert list(scores) == ["a", "b", "z"]
-    assert scores["a"] == scores["b"] == 1
+    assert scores["a"] == scores["b"] == pytest.approx(100 / 141)
     assert 0 < scores["z"] < 1
 
 
@@ -499,7 +499,7 @@ def test_retrieve_rebuilds_from_chroma_and_recalls_bm25_only_hit(tmp_path: Path)
     retriever._bm25 = BM25Scorer()  # An index cleared while the same store is still bound.
     results = retriever.retrieve("BGE-M3", query_embedding=[1.0, 0.0], top_k=1)
     assert [result.memory_id for result in results] == ["vector", "lexical"]
-    assert results[1].score_bm25 == 1
+    assert results[1].score_bm25 == pytest.approx(56 / 75)
     assert results[1].score_sim == 0.0
 
 
@@ -568,7 +568,7 @@ def test_bm25_recall_does_not_require_any_vector_hits() -> None:
     retriever = HybridRetriever()
     retriever.bind_components(store=store, embedder=object())
     [result] = retriever.retrieve("BGE-M3", query_embedding=[1.0, 0.0], top_k=1)
-    assert result.memory_id == "word" and result.score_bm25 == 1.0
+    assert result.memory_id == "word" and result.score_bm25 == pytest.approx(2 / 3)
 
 
 def test_retrieve_resolves_two_hop_graph_hit_and_omits_inactive_bridge() -> None:
@@ -618,7 +618,8 @@ def test_lexical_top_k_uses_current_active_chroma_snapshot(tmp_path: Path, mutat
     results = retriever.retrieve(query, query_embedding=[1.0, 0.0], top_k=1)
     assert {result.content for result in results} == {"weather", expected}
     [lexical] = [result for result in results if result.score_bm25 > 0]
-    assert lexical.content == expected and lexical.score_bm25 == 1.0
+    expected_bm25 = {"archive": 200 / 327, "import": 280 / 393, "update": 80 / 111}
+    assert lexical.content == expected and lexical.score_bm25 == pytest.approx(expected_bm25[mutation])
     if mutation != "import":
         assert list(retriever._bm25.score("python")) == ["second"]
 
@@ -647,7 +648,7 @@ def test_retrieve_keeps_imported_vectors_from_another_dimension(tmp_path: Path, 
     assert by_id["current"].score_sim == 1.0
     assert by_id[legacy.id].score_sim == 0.0
     if channel == "lexical":
-        assert by_id[legacy.id].score_bm25 == 1.0
+        assert by_id[legacy.id].score_bm25 == pytest.approx(2 / 3)
     else:
         assert by_id[legacy.id].score_graph_act == pytest.approx(0.36)
         assert by_id[legacy.id].graph_hops == 1
@@ -678,8 +679,8 @@ def test_vector_seed_uses_bm25_below_lexical_cutoff(tmp_path: Path) -> None:
     by_id = {result.memory_id: result for result in results}
     assert set(by_id) == {"vector", "lexical", "graph-only"}
     assert by_id["vector"].score_sim == pytest.approx(0.5)
-    assert by_id["vector"].score_bm25 == pytest.approx(0.60294117647)
-    assert by_id["graph-only"].score_graph_act == pytest.approx(0.32470588235)
+    assert by_id["vector"].score_bm25 == pytest.approx(25 / 42)
+    assert by_id["graph-only"].score_graph_act == pytest.approx(69 / 175)
     assert by_id["graph-only"].graph_hops == 1
 
 

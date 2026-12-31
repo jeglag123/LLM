@@ -4,7 +4,7 @@ export type FilterLayer = "all" | "episodic" | "semantic" | "archived";
 export type SortField = "timestamp" | "importance" | "retrievability" | "recall_count";
 export type Signal = "semantic" | "recency" | "importance" | "graph_activation" | "bm25";
 export type EdgeRelation = "related" | "elaborates" | "contradicts" | "causes";
-export type Dataset = "builtin" | "extended" | "chinese_longmem" | "locomo_subset";
+export type Dataset = "builtin" | "extended" | "chinese_longmem" | "locomo_subset" | "locomo_official";
 
 export interface Health {
   status: "ok";
@@ -94,6 +94,83 @@ export interface MemoryQuery {
   sort_by: SortField;
   limit: number;
   offset: number;
+}
+export type GroupMatchType = "exact" | "similar" | "single";
+export interface MemoryGroup {
+  group_id: string;
+  match_type: GroupMatchType;
+  representative: MemoryView;
+  members: MemoryView[];
+  count: number;
+  max_similarity: number;
+}
+export interface MemoryGroupPage {
+  groups: MemoryGroup[];
+  total_groups: number;
+  total_memories: number;
+  limit: number;
+  offset: number;
+  threshold: number;
+}
+export interface MemoryGroupQuery {
+  layer?: FilterLayer;
+  q?: string;
+  tag?: string;
+  min_importance?: number;
+  sort?: SortField;
+  threshold?: number;
+  limit?: number;
+  offset?: number;
+}
+export interface CompareRequest {
+  message: string;
+  conversation_id?: string;
+  top_k?: number;
+}
+export interface CompareBaseline {
+  reply: string;
+  tokens_used: number;
+  latency_ms: number;
+  model: string;
+}
+export interface CompareEnhanced {
+  reply: string;
+  tokens_used: number;
+  latency_ms: number;
+  model: string;
+  retrieved_memories: Hit[];
+}
+export interface CompareResponse {
+  message: string;
+  baseline: CompareBaseline;
+  memory_enhanced: CompareEnhanced;
+}
+export interface DemoPresetSummary {
+  id: string;
+  name: string;
+  description: string;
+  memory_count: number;
+  edge_count: number;
+  recommended_queries: string[];
+}
+export interface DemoPresetsResponse {
+  presets: DemoPresetSummary[];
+}
+export type LoadPresetMode = "replace" | "append";
+export interface LoadPresetRequest {
+  preset_id?: string;
+  mode?: LoadPresetMode;
+}
+export interface LoadPresetResponse {
+  preset_id: string;
+  mode: LoadPresetMode;
+  loaded_memories: number;
+  loaded_edges: number;
+  recommended_queries: string[];
+}
+export interface DemoResetResponse {
+  cleared_memories: number;
+  cleared_conversations: number;
 }
 export interface MemoryCreate {
   content: string;
@@ -285,6 +362,34 @@ export interface EvaluationReport {
 }
 export interface EvaluationReports {
   reports: EvaluationReport[];
+}
+
+export type EvolutionStageKey =
+  | "pre_calibration"
+  | "stage1_cosine_gate"
+  | "stage2_bm25_saturation";
+
+export interface EvolutionStageMetric {
+  stage: EvolutionStageKey;
+  label: string;
+  ablation_full_mrr: number;
+  ablation_full_r1: number;
+  ablation_full_r5: number;
+  ablation_full_ndcg5: number;
+  ablation_no_bm25_mrr: number;
+  baseline_vector_mrr: number;
+  baseline_bm25_mrr: number;
+}
+
+export interface EvolutionDataset {
+  dataset: string;
+  label: string;
+  num_queries: number;
+  stages: EvolutionStageMetric[];
+}
+
+export interface EvaluationEvolution {
+  datasets: EvolutionDataset[];
 }
 
 // ---- SSE 事件 ----

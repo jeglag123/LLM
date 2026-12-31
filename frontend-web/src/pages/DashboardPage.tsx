@@ -10,6 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { api } from "../api/client";
@@ -21,6 +22,7 @@ import type {
   CategoryMetric,
   Dataset,
   EvalMetrics,
+  EvaluationEvolution,
   EvaluationReport,
   EvaluationSummary,
   ForgettingConfig,
@@ -30,19 +32,40 @@ type TabId = "forgetting" | "evaluation";
 type HeatmapMetric = "mrr" | "recall_at_1" | "recall_at_5";
 
 const DEFAULT_FORGETTING: ForgettingConfig = {
-  tau_days: 30,
+  tau_days: 14,
   recall_boost_factor: 0.3,
   archive_threshold: 0.1,
 };
 const DEFAULT_DAYS = 90;
 const RECALL_COUNTS = "0,1,3,5";
 
+const DATASET_LABELS: Record<string, string> = {
+  chinese_longmem: "中文长期记忆基准 (72 问)",
+  locomo_official: "官方 LoCoMo 公开子集 (ACL 2024 · 56 问)",
+  locomo_official_subset: "官方 LoCoMo 公开子集 (ACL 2024 · 56 问)",
+  locomo_subset: "LoCoMo 兼容子集 (28 问)",
+  builtin: "内置快速集 (builtin)",
+  extended: "扩展集 (extended)",
+};
+
+const DATASET_SHORT_LABELS: Record<string, string> = {
+  chinese_longmem: "中文长期记忆基准",
+  locomo_official: "官方 LoCoMo 公开子集",
+  locomo_official_subset: "官方 LoCoMo 公开子集",
+  locomo_subset: "LoCoMo 兼容子集",
+  builtin: "内置快速集",
+  extended: "扩展集",
+};
+
 const DATASET_OPTIONS: { value: Dataset; label: string }[] = [
-  { value: "chinese_longmem", label: "chinese_longmem（中文长期记忆 72 题）" },
-  { value: "locomo_subset", label: "locomo_subset（LoCoMo 子集 28 题）" },
-  { value: "builtin", label: "builtin（内置样例 8 题）" },
-  { value: "extended", label: "extended（扩展样例）" },
+  { value: "chinese_longmem", label: DATASET_LABELS.chinese_longmem },
+  { value: "locomo_official", label: DATASET_LABELS.locomo_official },
+  { value: "locomo_subset", label: DATASET_LABELS.locomo_subset },
+  { value: "builtin", label: DATASET_LABELS.builtin },
+  { value: "extended", label: DATASET_LABELS.extended },
 ];
+
+const OFFICIAL_LOCOMO_BADGE = "ACL 2024 · Snap Research 公开真集";
 
 const METHOD_LABELS: Record<string, string> = {
   ablation_full: "五信号全量",
@@ -69,9 +92,34 @@ const CATEGORY_LABELS: Record<string, string> = {
   lexical_proper_noun: "专名词汇",
   single_hop: "单跳检索",
   multi_hop: "多跳推理",
+  open_domain: "开放域推理",
+  adversarial: "对抗不可答",
+  commonsense: "常识推理",
+  factual: "事实检索",
+  knowledge_update: "知识更新",
   preference_evolution: "偏好演化",
   temporal_reasoning: "时序推理",
+  cross_session: "跨会话关联",
 };
+
+function labelDataset(name?: string): string {
+  if (!name) return "未知数据集";
+  return DATASET_LABELS[name] ?? name;
+}
+
+function labelDatasetShort(name?: string, fallback?: string): string {
+  if (name && DATASET_SHORT_LABELS[name]) return DATASET_SHORT_LABELS[name];
+  if (fallback) return fallback;
+  return name || "未知数据集";
+}
+
+function isOfficialLocomo(dataset?: string, reportName?: string): boolean {
+  return (
+    dataset === "locomo_official" ||
+    dataset === "locomo_official_subset" ||
+    Boolean(reportName && reportName.includes("locomo_official"))
+  );
+}
 
 function labelMethod(name?: string): string {
   if (!name) return "未命名";
@@ -79,7 +127,8 @@ function labelMethod(name?: string): string {
 }
 
 function labelCategory(name: string): string {
-  return CATEGORY_LABELS[name] ?? name;
+  if (CATEGORY_LABELS[name]) return CATEGORY_LABELS[name];
+  return name.replace(/_/g, " ");
 }
 
 function num(v: unknown, fallback = 0): number {
@@ -115,10 +164,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function reportPriority(name: string): number {
   if (name === "ablation_suite_chinese_longmem.json") return 0;
-  if (name === "ablation_suite_locomo_subset.json") return 1;
-  if (name.startsWith("ablation_suite_")) return 2;
-  if (name.startsWith("eval_")) return 3;
-  return 4;
+  if (name === "ablation_suite_locomo_official.json") return 1;
+  if (name === "ablation_suite_locomo_subset.json") return 2;
+  return 3;
 }
 
 function parseReport(report: EvaluationReport): ParsedReport | null {
@@ -301,6 +349,47 @@ export default function DashboardPage() {
 
   // ---- 板块 B：消融评测看板状态 ----
   const reportsRes = useAsync((signal) => api.getEvaluationReports(signal), []);
+  const [evolution, setEvolution] = useState<EvaluationEvolution | null>(null);
+  const [evolutionStatus, setEvolutionStatus] = useState<"idle" | "loading" | "ready" | "unavailable">("idle");
+  const [evolutionTick, setEvolutionTick] = useState(0);
+  const [selectedEvoDataset, setSelectedEvoDataset] = useState<string>("");
+
+  useEffect(() => {
+    if (tab !== "evaluation") return;
+    const ac = new AbortController();
+    setEvolutionStatus((prev) => (prev === "ready" ? "ready" : "loading"));
+    api
+      .getEvaluationEvolution(ac.signal)
+      .then((res) => {
+        if (ac.signal.aborted) return;
+        const list = Array.isArray(res?.datasets) ? res.datasets : [];
+        if (list.length > 0) {
+          setEvolution({ datasets: list });
+          setEvolutionStatus("ready");
+          setSelectedEvoDataset((cur) => {
+            if (cur && list.some((d) => d.dataset === cur)) return cur;
+            const preferred = list.find((d) => d.dataset === "chinese_longmem");
+            return preferred?.dataset ?? list[0].dataset;
+          });
+        } else {
+          setEvolution({ datasets: [] });
+          setEvolutionStatus("unavailable");
+        }
+      })
+      .catch((err) => {
+        if ((err as Error)?.name === "AbortError" || ac.signal.aborted) return;
+        setEvolution(null);
+        setEvolutionStatus("unavailable");
+      });
+    return () => ac.abort();
+  }, [tab, evolutionTick]);
+
+  const activeEvoDataset = useMemo(() => {
+    const list = evolution?.datasets ?? [];
+    if (!list.length) return null;
+    return list.find((d) => d.dataset === selectedEvoDataset) ?? list[0];
+  }, [evolution, selectedEvoDataset]);
+
   const parsedReports = useMemo(() => {
     const rawList = reportsRes.data?.reports ?? [];
     return rawList
@@ -348,6 +437,18 @@ export default function DashboardPage() {
     [parsedReports, selectedReportName],
   );
 
+  const reportDataset = activeReport?.dataset;
+  const hasMatchingEvoDataset = evolution?.datasets.some((item) => item.dataset === reportDataset) ?? false;
+  const syncedEvoReportDataset = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (syncedEvoReportDataset.current === reportDataset) return;
+    syncedEvoReportDataset.current = undefined;
+    if (!reportDataset || !hasMatchingEvoDataset) return;
+    syncedEvoReportDataset.current = reportDataset;
+    setSelectedEvoDataset(reportDataset);
+  }, [reportDataset, hasMatchingEvoDataset]);
+
   const handleRunEval = async () => {
     if (runningEval) return;
     setRunningEval(true);
@@ -357,7 +458,8 @@ export default function DashboardPage() {
       const result = await api.runEvaluation({ dataset: evalDataset, ablation: evalAblation });
       pendingSelectRef.current = `${result.id}.json`;
       reportsRes.reload();
-      setEvalToast(`隔离沙箱评测已完成：${result.dataset}（报告 ${result.id}.json）`);
+      setEvolutionTick((t) => t + 1);
+      setEvalToast(`隔离沙箱评测已完成：${labelDataset(result.dataset)}（报告 ${result.id}.json）`);
     } catch (e) {
       setEvalError(e);
     } finally {
@@ -378,6 +480,7 @@ export default function DashboardPage() {
             tooltipBg: "#252932",
             curves: ["#f27d7d", "#e6aa46", "#6eaae6", "#50c8a0"],
             bars: ["#8ca0fa", "#50c8a0", "#6eaae6", "#e6aa46"],
+            evoLines: ["#8ca0fa", "#c099ff", "#6eaae6", "#e6aa46"],
             threshold: "#f27d7d",
             heatScale: ["#282d38", "#2d4c73", "#2b7a78", "#50c8a0"],
           }
@@ -390,6 +493,7 @@ export default function DashboardPage() {
             tooltipBg: "#ffffff",
             curves: ["#b92d2d", "#a86408", "#2563a0", "#158062"],
             bars: ["#3748a8", "#158062", "#2563a0", "#a86408"],
+            evoLines: ["#3748a8", "#7c3aed", "#2563a0", "#a86408"],
             threshold: "#b92d2d",
             heatScale: ["#f2f0eb", "#c7d4f5", "#6084d4", "#274199"],
           },
@@ -480,6 +584,100 @@ export default function DashboardPage() {
       })),
     };
   }, [simRes.data, theme]);
+
+  // ---- 板块 B：科研校准三阶段演进 ECharts 折线图 ----
+  const evolutionOption = useMemo<EChartsCoreOption>(() => {
+    if (!activeEvoDataset || activeEvoDataset.stages.length < 2) return {};
+    const stages = activeEvoDataset.stages;
+    const allVals = stages
+      .flatMap((s) => [
+        num(s.ablation_full_mrr),
+        num(s.ablation_no_bm25_mrr),
+        num(s.baseline_vector_mrr),
+        num(s.baseline_bm25_mrr),
+      ])
+      .filter((v) => Number.isFinite(v));
+    const minVal = allVals.length ? Math.min(...allVals) : 0;
+    const maxVal = allVals.length ? Math.max(...allVals) : 1;
+    const yMin = Math.max(0, Math.floor((minVal - 0.05) * 10) / 10);
+    const yMax = Math.min(1, Math.ceil((maxVal + 0.05) * 10) / 10);
+    const safeMin = yMax > yMin ? yMin : 0;
+    const safeMax = yMax > yMin ? yMax : 1;
+
+    return {
+      color: theme.evoLines,
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: theme.tooltipBg,
+        borderColor: theme.line,
+        textStyle: { color: theme.ink, fontSize: 12 },
+        valueFormatter: (v: unknown) => (typeof v === "number" ? `${(v * 100).toFixed(2)}%` : String(v)),
+      },
+      legend: {
+        top: 2,
+        type: "scroll",
+        textStyle: { color: theme.muted, fontSize: 12 },
+        pageIconColor: theme.muted,
+        pageIconInactiveColor: theme.line,
+        pageTextStyle: { color: theme.muted, fontSize: 11 },
+      },
+      grid: { left: 48, right: 20, top: 48, bottom: 44 },
+      xAxis: {
+        type: "category",
+        boundaryGap: true,
+        data: stages.map((s) => s.label),
+        axisLine: { lineStyle: { color: theme.line } },
+        axisLabel: {
+          color: theme.muted,
+          fontSize: 11,
+          interval: 0,
+          lineHeight: 15,
+          formatter: (val: string) => val.replace("（", "\n（"),
+        },
+      },
+      yAxis: {
+        type: "value",
+        min: safeMin,
+        max: safeMax,
+        axisLabel: { color: theme.muted, fontSize: 11, formatter: (v: number) => `${Math.round(v * 100)}%` },
+        splitLine: { lineStyle: { color: theme.splitLine } },
+      },
+      series: [
+        {
+          name: "五信号全量 MRR",
+          type: "line",
+          symbol: "circle",
+          symbolSize: 8,
+          lineStyle: { width: 2.6 },
+          data: stages.map((s) => Number(num(s.ablation_full_mrr).toFixed(4))),
+        },
+        {
+          name: "去 BM25 MRR",
+          type: "line",
+          symbol: "diamond",
+          symbolSize: 7,
+          lineStyle: { width: 2, type: "dashed" },
+          data: stages.map((s) => Number(num(s.ablation_no_bm25_mrr).toFixed(4))),
+        },
+        {
+          name: "纯向量基线 MRR",
+          type: "line",
+          symbol: "rect",
+          symbolSize: 6,
+          lineStyle: { width: 2 },
+          data: stages.map((s) => Number(num(s.baseline_vector_mrr).toFixed(4))),
+        },
+        {
+          name: "纯 BM25 基线 MRR",
+          type: "line",
+          symbol: "triangle",
+          symbolSize: 7,
+          lineStyle: { width: 2 },
+          data: stages.map((s) => Number(num(s.baseline_bm25_mrr).toFixed(4))),
+        },
+      ],
+    };
+  }, [activeEvoDataset, theme]);
 
   // ---- 板块 B：8 组消融分组柱状图 ----
   const ablationBarOption = useMemo<EChartsCoreOption>(() => {
@@ -942,7 +1140,7 @@ export default function DashboardPage() {
                       ) : (
                         parsedReports.map((r) => (
                           <option key={r.name} value={r.name}>
-                            {r.dataset} · {r.ablations.length > 1 ? `${r.ablations.length}组消融` : labelMethod(r.metrics.method_name)} ({r.name})
+                            {labelDataset(r.dataset)} · {r.ablations.length > 1 ? `${r.ablations.length}组消融` : labelMethod(r.metrics.method_name)} ({r.name})
                           </option>
                         ))
                       )}
@@ -950,7 +1148,10 @@ export default function DashboardPage() {
                     <button
                       type="button"
                       className="btn !px-2.5"
-                      onClick={reportsRes.reload}
+                      onClick={() => {
+                        reportsRes.reload();
+                        setEvolutionTick((t) => t + 1);
+                      }}
                       disabled={reportsRes.loading}
                       title="刷新报告列表"
                       aria-label="刷新报告列表"
@@ -999,7 +1200,7 @@ export default function DashboardPage() {
               {runningEval && (
                 <div role="status" className="flex items-center gap-2 rounded-md border border-accent/35 bg-accent-soft/60 px-3 py-2 text-[12.5px] text-accent">
                   <RefreshCw size={14} className="animate-spin shrink-0" aria-hidden />
-                  <span>正在独立临时 Chroma/图谱沙箱中运行 BGE-M3 检索评测（{evalDataset}），完成后将自动加载最新报告，不影响正式记忆库…</span>
+                  <span>正在独立临时 Chroma/图谱沙箱中运行 BGE-M3 检索评测（{labelDataset(evalDataset)}），完成后将自动加载最新报告，不影响正式记忆库…</span>
                 </div>
               )}
               {evalToast && (
@@ -1024,6 +1225,18 @@ export default function DashboardPage() {
               </div>
             ) : (
               <>
+                {isOfficialLocomo(activeReport.dataset, activeReport.name) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-accent-soft/35 px-3.5 py-2 text-[12px]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded border border-accent/35 bg-surface px-2 py-0.5 text-[11px] font-medium text-accent">
+                        {OFFICIAL_LOCOMO_BADGE}
+                      </span>
+                      <span className="font-medium text-ink">{labelDataset(activeReport.dataset)}</span>
+                    </div>
+                    <span className="text-[11.5px] text-muted">外部公开真实长对话基准验证 · snap-research/locomo</span>
+                  </div>
+                )}
+
                 {/* 1. 核心 KPI 摘要条 */}
                 <section className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="评测核心 KPI 摘要">
                   <article className="card p-3">
@@ -1096,14 +1309,234 @@ export default function DashboardPage() {
 
                   <article className="card col-span-2 p-3 lg:col-span-1">
                     <div className="text-[11.5px] text-muted">数据集与查询数</div>
-                    <div className="mt-1 truncate text-[15px] font-semibold text-ink tabular-nums">
-                      {activeReport.dataset} · {activeReport.numQueries} 题
+                    <div
+                      className="mt-1 truncate text-[14.5px] font-semibold text-ink tabular-nums"
+                      title={labelDataset(activeReport.dataset)}
+                    >
+                      {labelDatasetShort(activeReport.dataset)} · {activeReport.numQueries} 问
                     </div>
                     <div className="mt-0.5 truncate text-[11.5px] text-muted tabular-nums">
                       {activeReport.timestamp ? fmtTime(activeReport.timestamp) : activeReport.name}
                     </div>
                   </article>
                 </section>
+
+                {/* 1.5 科研校准三阶段演进对比 */}
+                {evolutionStatus === "ready" && evolution && activeEvoDataset ? (
+                  <section className="card p-4 space-y-3.5" aria-label="科研校准三阶段演进对比">
+                    <div className="flex flex-wrap items-start justify-between gap-2.5">
+                      <div>
+                        <h2 className="flex items-center gap-1.5 text-[14px] font-semibold">
+                          <TrendingUp size={15} className="shrink-0 text-accent" aria-hidden />
+                          科研校准三阶段演进对比
+                        </h2>
+                        <p className="mt-0.5 text-[12px] text-muted">
+                          对比不同校准阶段下五信号全量、去 BM25 与纯向量 / 纯 BM25 基线的检索演进与公开基准增益。
+                        </p>
+                      </div>
+
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="tablist"
+                        aria-label="演进对比数据集切换"
+                      >
+                        {evolution.datasets.map((ds) => {
+                          const active = ds.dataset === activeEvoDataset.dataset;
+                          return (
+                            <button
+                              key={ds.dataset}
+                              type="button"
+                              role="tab"
+                              aria-selected={active}
+                              onClick={() => setSelectedEvoDataset(ds.dataset)}
+                              className={`rounded-full border px-2.5 py-1 text-[12px] tabular-nums transition-colors ${
+                                active
+                                  ? "border-accent/40 bg-accent-soft font-medium text-accent"
+                                  : "border-line bg-bg text-muted hover:text-ink"
+                              }`}
+                            >
+                              {labelDatasetShort(ds.dataset, ds.label)} · {ds.num_queries} 问
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {activeEvoDataset.stages.length >= 2 ? (
+                      <>
+                        <EChart
+                          option={evolutionOption}
+                          height={290}
+                          ariaLabel={`${labelDatasetShort(activeEvoDataset.dataset, activeEvoDataset.label)}科研校准三阶段演进折线图`}
+                        />
+
+                        {(() => {
+                          const stages = activeEvoDataset.stages;
+                          const first = stages[0];
+                          const last = stages[stages.length - 1];
+                          const deltas = {
+                            fullMrr: fmtDelta(num(last.ablation_full_mrr) - num(first.ablation_full_mrr)),
+                            r1: fmtDelta(num(last.ablation_full_r1) - num(first.ablation_full_r1)),
+                            r5: fmtDelta(num(last.ablation_full_r5) - num(first.ablation_full_r5)),
+                            ndcg5: fmtDelta(num(last.ablation_full_ndcg5) - num(first.ablation_full_ndcg5)),
+                            noBm25: fmtDelta(num(last.ablation_no_bm25_mrr) - num(first.ablation_no_bm25_mrr)),
+                            vec: fmtDelta(num(last.baseline_vector_mrr) - num(first.baseline_vector_mrr)),
+                            bm25: fmtDelta(num(last.baseline_bm25_mrr) - num(first.baseline_bm25_mrr)),
+                          };
+                          const toneCls = (tone: "ok" | "danger" | "muted") =>
+                            tone === "ok" ? "text-ok font-semibold" : tone === "danger" ? "text-danger font-semibold" : "text-muted";
+
+                          return (
+                            <div className="overflow-x-auto rounded-md border border-line">
+                              <table className="w-full min-w-[680px] border-collapse text-left text-[12.5px]">
+                                <thead>
+                                  <tr className="border-b border-line bg-bg text-[11.5px] text-muted">
+                                    <th className="px-3 py-2 font-medium">校准阶段</th>
+                                    <th className="px-2.5 py-2 text-right font-medium">五信号全量 MRR</th>
+                                    <th className="px-2.5 py-2 text-right font-medium">R@1</th>
+                                    <th className="px-2.5 py-2 text-right font-medium">R@5</th>
+                                    <th className="px-2.5 py-2 text-right font-medium">NDCG@5</th>
+                                    <th className="px-2.5 py-2 text-right font-medium">去 BM25 MRR</th>
+                                    <th className="px-2.5 py-2 text-right font-medium">纯向量基线 MRR</th>
+                                    <th className="px-3 py-2 text-right font-medium">纯 BM25 基线 MRR</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-line tabular-nums">
+                                  {stages.map((st, idx) => {
+                                    const isLatest = idx === stages.length - 1;
+                                    return (
+                                      <tr
+                                        key={`${st.stage}-${idx}`}
+                                        className={isLatest ? "bg-accent-soft/25" : "hover:bg-subtle/40"}
+                                      >
+                                        <td className="px-3 py-2">
+                                          <div className="font-medium text-ink">{st.label}</div>
+                                          <div className="text-[11px] text-muted">{st.stage}</div>
+                                        </td>
+                                        <td className="px-2.5 py-2 text-right font-semibold text-accent">
+                                          {pct(st.ablation_full_mrr)}
+                                        </td>
+                                        <td className="px-2.5 py-2 text-right">{pct(st.ablation_full_r1)}</td>
+                                        <td className="px-2.5 py-2 text-right">{pct(st.ablation_full_r5)}</td>
+                                        <td className="px-2.5 py-2 text-right">{pct(st.ablation_full_ndcg5)}</td>
+                                        <td className="px-2.5 py-2 text-right">{pct(st.ablation_no_bm25_mrr)}</td>
+                                        <td className="px-2.5 py-2 text-right text-muted">{pct(st.baseline_vector_mrr)}</td>
+                                        <td className="px-3 py-2 text-right text-muted">{pct(st.baseline_bm25_mrr)}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                  <tr className="bg-bg/80 font-medium">
+                                    <td className="px-3 py-2 text-ink">
+                                      首尾阶段增益 Δ
+                                      <span className="ml-1.5 text-[11px] font-normal text-muted">
+                                        ({first.label} → {last.label})
+                                      </span>
+                                    </td>
+                                    <td className={`px-2.5 py-2 text-right ${toneCls(deltas.fullMrr.tone)}`}>{deltas.fullMrr.text}</td>
+                                    <td className={`px-2.5 py-2 text-right ${toneCls(deltas.r1.tone)}`}>{deltas.r1.text}</td>
+                                    <td className={`px-2.5 py-2 text-right ${toneCls(deltas.r5.tone)}`}>{deltas.r5.text}</td>
+                                    <td className={`px-2.5 py-2 text-right ${toneCls(deltas.ndcg5.tone)}`}>{deltas.ndcg5.text}</td>
+                                    <td className={`px-2.5 py-2 text-right ${toneCls(deltas.noBm25.tone)}`}>{deltas.noBm25.text}</td>
+                                    <td className={`px-2.5 py-2 text-right ${toneCls(deltas.vec.tone)}`}>{deltas.vec.text}</td>
+                                    <td className={`px-3 py-2 text-right ${toneCls(deltas.bm25.tone)}`}>{deltas.bm25.text}</td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    ) : activeEvoDataset.stages.length === 1 ? (
+                      (() => {
+                        const s = activeEvoDataset.stages[0];
+                        const vecDelta = fmtDelta(num(s.ablation_full_mrr) - num(s.baseline_vector_mrr));
+                        const bm25Delta = fmtDelta(num(s.ablation_full_mrr) - num(s.baseline_bm25_mrr));
+                        const noBm25Delta = fmtDelta(num(s.ablation_full_mrr) - num(s.ablation_no_bm25_mrr));
+                        const toneCls = (tone: "ok" | "danger" | "muted") =>
+                          tone === "ok" ? "text-ok" : tone === "danger" ? "text-danger" : "text-muted";
+
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                              <span className="inline-flex items-center rounded border border-line bg-bg px-2 py-0.5 font-medium text-ink">
+                                二阶段校准后首次接入官方公开基准
+                              </span>
+                              {isOfficialLocomo(activeEvoDataset.dataset) && (
+                                <span className="inline-flex items-center rounded border border-accent/35 bg-accent-soft/60 px-2 py-0.5 text-[11px] font-medium text-accent">
+                                  {OFFICIAL_LOCOMO_BADGE}
+                                </span>
+                              )}
+                              <span className="text-[11.5px] text-muted">当前阶段：{s.label}</span>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                              <article className="rounded-lg border border-accent/30 bg-accent-soft/25 p-3.5">
+                                <div className="text-[11.5px] text-muted">五信号全量 MRR</div>
+                                <div className="mt-1 text-[22px] font-semibold tabular-nums text-accent">
+                                  {pct(s.ablation_full_mrr)}
+                                </div>
+                                <div className="mt-1 text-[11.5px] text-muted tabular-nums">
+                                  {labelDatasetShort(activeEvoDataset.dataset, activeEvoDataset.label)} · {activeEvoDataset.num_queries} 问
+                                </div>
+                              </article>
+
+                              <article className="rounded-lg border border-line bg-bg p-3.5">
+                                <div className="text-[11.5px] text-muted">vs 纯向量基线（MRR）</div>
+                                <div className={`mt-1 text-[20px] font-semibold tabular-nums ${toneCls(vecDelta.tone)}`}>
+                                  {vecDelta.text}
+                                </div>
+                                <div className="mt-1 text-[11.5px] text-muted tabular-nums">
+                                  纯向量基线 {pct(s.baseline_vector_mrr)}
+                                </div>
+                              </article>
+
+                              <article className="rounded-lg border border-line bg-bg p-3.5">
+                                <div className="text-[11.5px] text-muted">vs 纯 BM25 基线（MRR）</div>
+                                <div className={`mt-1 text-[20px] font-semibold tabular-nums ${toneCls(bm25Delta.tone)}`}>
+                                  {bm25Delta.text}
+                                </div>
+                                <div className="mt-1 text-[11.5px] text-muted tabular-nums">
+                                  纯 BM25 基线 {pct(s.baseline_bm25_mrr)}
+                                </div>
+                              </article>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                              <div className="rounded-md border border-line bg-surface px-3 py-2">
+                                <div className="text-[11px] text-muted">Recall@1</div>
+                                <div className="mt-0.5 text-[15px] font-semibold tabular-nums text-ink">{pct(s.ablation_full_r1)}</div>
+                              </div>
+                              <div className="rounded-md border border-line bg-surface px-3 py-2">
+                                <div className="text-[11px] text-muted">Recall@5</div>
+                                <div className="mt-0.5 text-[15px] font-semibold tabular-nums text-ink">{pct(s.ablation_full_r5)}</div>
+                              </div>
+                              <div className="rounded-md border border-line bg-surface px-3 py-2">
+                                <div className="text-[11px] text-muted">NDCG@5</div>
+                                <div className="mt-0.5 text-[15px] font-semibold tabular-nums text-ink">{pct(s.ablation_full_ndcg5)}</div>
+                              </div>
+                              <div className="rounded-md border border-line bg-surface px-3 py-2">
+                                <div className="text-[11px] text-muted">去 BM25 MRR</div>
+                                <div className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
+                                  <span className="text-[15px] font-semibold text-ink">{pct(s.ablation_no_bm25_mrr)}</span>
+                                  <span className={`text-[11px] ${toneCls(noBm25Delta.tone)}`}>({noBm25Delta.text})</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()
+                    ) : null}
+                  </section>
+                ) : evolutionStatus === "unavailable" ? (
+                  <section className="card px-3.5 py-2.5 text-[12px] text-muted" aria-label="科研校准三阶段演进对比">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Info size={14} className="shrink-0 text-muted" aria-hidden />
+                      <span>
+                        科研校准三阶段演进对比暂未就绪（后端尚未提供 <code className="rounded bg-subtle px-1 text-[11.5px]">/api/evaluation/evolution</code> 数据），当前消融看板展示不受影响。
+                      </span>
+                    </div>
+                  </section>
+                ) : null}
 
                 {/* 2. 消融配置分组柱状图 */}
                 <section className="card p-4" aria-label="消融配置对比图">
@@ -1215,7 +1648,7 @@ export default function DashboardPage() {
                   </div>
 
                   {!heatmapData ? (
-                    <Empty title="当前报告不含分维度指标（category_breakdown）" hint="可切换至 chinese_longmem 或 locomo_subset 消融报告查看分维度热力矩阵。" />
+                    <Empty title="当前报告不含分维度指标（category_breakdown）" hint="可切换至中文长期记忆基准、官方 LoCoMo 公开子集或 LoCoMo 兼容子集消融报告查看分维度热力矩阵。" />
                   ) : (
                     <EChart
                       option={heatmapOption}
