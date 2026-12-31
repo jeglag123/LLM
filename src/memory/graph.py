@@ -209,6 +209,51 @@ class MemoryGraph:
         )
         return activations
 
+    def bfs_activate_multi(
+        self,
+        seed_weights: dict[str, float],
+        max_hops: int = 3,
+        decay: float = 0.6,
+    ) -> tuple[dict[str, float], dict[str, int]]:
+        """Spread each seed along its strongest shortest path to each other node.
+
+        Both edge directions are traversable. Competing edges and equal-length
+        paths keep the largest contribution. Later layers cannot revisit a node,
+        so cycles never add activation from the same seed twice. Distances
+        describe the graph topology even where a zero edge blocks activation.
+        """
+        seeds = {
+            node: weight for node, weight in sorted(seed_weights.items())
+            if self.G.has_node(node) and 0.0 < weight <= 1.0
+        }
+        activations: dict[str, float] = {}
+        min_hops = dict.fromkeys(seeds, 0)
+        decay = max(0.0, min(decay, 1.0))
+
+        for seed, weight in seeds.items():
+            frontier = {seed: weight}
+            visited = {seed}
+            for hop in range(1, max_hops + 1):
+                next_frontier: dict[str, float] = {}
+                for node, activation in frontier.items():
+                    for neighbors in (self.G.succ[node], self.G.pred[node]):
+                        for neighbor, edge in neighbors.items():
+                            if neighbor in visited:
+                                continue
+                            edge_weight = max(0.0, min(edge.get("weight", 1.0), 1.0))
+                            contribution = activation * decay * edge_weight
+                            next_frontier[neighbor] = max(next_frontier.get(neighbor, 0.0), contribution)
+                if not next_frontier:
+                    break
+                visited.update(next_frontier)
+                frontier = dict(sorted(next_frontier.items()))
+                for node, contribution in frontier.items():
+                    min_hops[node] = min(min_hops.get(node, hop), hop)
+                    if contribution > 0:
+                        activations[node] = min(1.0, activations.get(node, 0.0) + contribution)
+
+        return activations, min_hops
+
     def get_graph_stats(self) -> dict:
         """图谱统计信息"""
         return {

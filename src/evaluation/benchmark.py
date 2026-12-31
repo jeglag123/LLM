@@ -278,7 +278,8 @@ class BenchmarkRunner:
             ("no_recency", ["recency"]),                     # 关闭时间
             ("no_importance", ["importance"]),               # 关闭重要性
             ("no_graph", ["graph_activation"]),              # 关闭图激活
-            ("only_semantic", ["recency", "importance", "graph_activation"]),  # 仅语义
+            ("no_bm25", ["bm25"]),                            # 关闭关键词
+            ("only_semantic", ["recency", "importance", "graph_activation", "bm25"]),  # 仅语义
         ]
 
         results = []

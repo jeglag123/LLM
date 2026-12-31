@@ -29,6 +29,8 @@ data/call_logs.db
 data/memory_graph.json
 data/working_memory.json
 data/cache.db
+data/conversations.json
+data/reminders.json
 
 # Project-specific — generated outputs
 output/
@@ -49,3 +51,10 @@ dist/
 build/
 *.egg
 *.log
+
+# Frontend (React/Vite)
+frontend-web/node_modules/
+frontend-web/dist/
+frontend-web/.vite/
+*.tsbuildinfo
+npm-debug.log*

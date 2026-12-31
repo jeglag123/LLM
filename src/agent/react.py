@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import re
+import asyncio
 import json
 import time
 import logging
@@ -181,6 +182,7 @@ class ReActEngine:
         system_prompt_extra: str = "",
         memory_context: str = "",
         conversation_history: list[dict] = None,
+        session_id: str | None = None,
     ) -> ReActResult:
         """
         运行 ReAct 推理循环
@@ -232,14 +234,15 @@ class ReActEngine:
                     messages,
                     max_tokens=self.max_tokens_per_step,
                     temperature=0.3,
+                    **({"session_id": session_id} if session_id else {}),
                 )
                 response_text = resp.text.strip()
                 total_tokens += resp.total_tokens
             except Exception as e:
-                logger.error(f"ReAct 步骤 {step_idx} LLM 调用失败: {e}")
-                result.final_answer = f"推理过程中出现错误: {e}"
+                logger.error("ReAct 步骤 %s 调用失败 (%s)", step_idx, type(e).__name__)
+                result.final_answer = "推理调用失败"
                 result.success = False
-                result.error = str(e)
+                result.error = "react_request_failed"
                 break
 
             # 解析响应
@@ -274,7 +277,7 @@ class ReActEngine:
                 break
 
             # 执行工具
-            tool_result = self._execute_tool(action, action_input)
+            tool_result = await asyncio.to_thread(self._execute_tool, action, action_input)
             observation = tool_result.output if tool_result.success else f"错误: {tool_result.error}"
             step.observation = observation
 

@@ -20,6 +20,10 @@ pandas>=2.2.0           # Data analysis (benchmark results)
 streamlit>=1.30.0       # Web demo interface
 plotly>=5.18.0          # Interactive charts (optional)
 
+# Backend API
+fastapi>=0.115.0
+uvicorn>=0.30.0
+
 # Development & Testing
 pytest>=8.0.0           # Test framework
 pytest-asyncio>=0.23.0  # Async test support

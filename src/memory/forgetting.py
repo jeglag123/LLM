@@ -15,8 +15,14 @@ from __future__ import annotations
 
 import math
 import logging
+import json
+import re
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from .storage import MemoryEntry
+    from ..llm.client import LLMClient
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +92,7 @@ class ForgettingMechanism:
         if stability <= 0:
             stability = 0.01  # 防止除零
 
-        r = math.exp(-days_since_last_recall / (self.tau_days * stability))
+        r = math.exp(-max(days_since_last_recall, 0.0) / (self.tau_days * stability))
         r = max(0.0, min(1.0, r))  # 截断到 [0, 1]
         return r
 
@@ -139,7 +145,7 @@ class ForgettingMechanism:
         Returns:
             True 表示应该归档
         """
-        thresh = threshold or self.archive_threshold
+        thresh = self.archive_threshold if threshold is None else threshold
         return retrievability < thresh
 
     def compute_all_for_entry(
@@ -163,20 +169,8 @@ class ForgettingMechanism:
         Returns:
             包含 R 值、新 S 值、是否应归档等信息的字典
         """
-        now = datetime.now(timezone.utc)
-
-        try:
-            t_created = datetime.fromisoformat(timestamp)
-            t_last = datetime.fromisoformat(last_recalled)
-        except (ValueError, TypeError):
-            t_created = now
-            t_last = now
-
-        # 从创建至今的天数（用于长期统计分析）
-        age_days = (now - t_created).total_seconds() / 86400.0
-        # 从最后回忆至今的天数（用于遗忘曲线计算）
-        delta_days = (now - t_last).total_seconds() / 86400.0
-
+        age_days = self.days_since(timestamp)
+        delta_days = self.days_since(last_recalled)
         r = self.compute_retrievability(delta_days, current_stability)
         new_s = self.apply_recall_boost(current_stability, recall_count, initial_stability)
         archive = self.should_archive(r)
@@ -188,82 +182,73 @@ class ForgettingMechanism:
             "should_archive": archive,
         }
 
+    @staticmethod
+    def days_since(value: str, now: datetime | None = None) -> float:
+        """Measure UTC age, interpreting legacy naive dates as UTC."""
+        now = now or datetime.now(timezone.utc)
+        try:
+            date = datetime.fromisoformat(value)
+        except (TypeError, ValueError):
+            return 0.0
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return max(0.0, (now - date).total_seconds() / 86400.0)
+
     async def distill_memories(
         self,
-        old_entries: list,
-        llm_client=None,
+        old_entries: list[MemoryEntry],
+        llm_client: LLMClient | None = None,
         min_age_days: float = 30.0,
-    ) -> list:
-        """
-        记忆蒸馏：将多条高龄情景记忆压缩为语义记忆
+        min_cluster_size: int = 5,
+        session_id: str | None = None,
+    ) -> list[MemoryEntry]:
+        """Summarize a group into searchable semantic memories or report invalid output."""
+        from .storage import MemoryEntry
 
-        Args:
-            old_entries: 待蒸馏的记忆条目列表
-            llm_client: LLMClient 实例（用于生成摘要）
-            min_age_days: 最小年龄才考虑蒸馏
-
-        Returns:
-            新生成的语义记忆列表
-        """
         now = datetime.now(timezone.utc)
-        candidates = []
-
-        for entry in old_entries:
-            try:
-                t = datetime.fromisoformat(entry.timestamp)
-                age_days = (now - t).total_seconds() / 86400.0
-                if age_days >= min_age_days:
-                    candidates.append((age_days, entry))
-            except (ValueError, TypeError):
-                continue
-
-        if len(candidates) < 5:
-            logger.info(f"候选蒸馏记忆不足 5 条（实际 {len(candidates)} 条），跳过蒸馏")
+        candidates = [entry for entry in old_entries if entry.layer == "episodic"
+                      and entry.status == "active" and self.days_since(entry.timestamp, now) >= min_age_days]
+        if len(candidates) < min_cluster_size:
             return []
-
         if llm_client is None:
-            logger.warning("蒸馏需要 LLMClient，跳过")
-            return []
+            raise ValueError("distillation requires an LLM")
 
-        # 将候选记忆按主题聚类后批量蒸馏
-        contents = [e.content for _, e in candidates]
-        batch_text = "\n---\n".join(contents)
-
-        prompt = f"""以下是一个 AI Agent 在长期交互中积累的多条记忆。请将这些记忆提炼为 2-3 条简洁的事实性总结（语义记忆），保留关键信息，去除冗余细节。
-
-原始记忆：
-{batch_text}
-
-请以 JSON 数组格式输出，每条包含 "content" 和 "tags" 字段：
-[{{"content": "提炼后的记忆内容", "tags": ["标签1", "标签2"]}}]"""
-
-        resp = await llm_client.chat([{"role": "user", "content": prompt}], temperature=0)
-
-        distilled = []
+        batch_text = "\n---\n".join(entry.content for entry in candidates)
+        prompt = (
+            "请将以下情景记忆提炼为简洁事实。只输出 JSON 数组，元素包含 content 字符串和 tags 字符串列表。\n"
+            + batch_text
+        )
+        options = {"session_id": session_id} if session_id else {}
+        response = await llm_client.chat([{"role": "user", "content": prompt}], temperature=0, **options)
+        content = response.text.strip()
+        fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, re.DOTALL | re.IGNORECASE)
         try:
-            import json
-            items = json.loads(resp.text)
+            items = json.loads(fenced.group(1) if fenced else content)
+            if isinstance(items, dict):
+                items = [items]
+            if not isinstance(items, list) or not items:
+                raise ValueError
+            results = []
             for item in items:
-                from .storage import MemoryEntry
-                entry = MemoryEntry(
-                    content=item.get("content", ""),
-                    layer="semantic",
-                    tags=item.get("tags", []),
-                    importance=7.0,  # 蒸馏后的记忆默认较高重要性
-                    status="distilled",
-                )
-                distilled.append(entry)
-            logger.info(f"蒸馏完成: {len(candidates)} 条原始记忆 → {len(distilled)} 条语义记忆")
-        except (json.JSONDecodeError, KeyError) as e:
-            logger.warning(f"蒸馏结果解析失败: {e}")
-
-        return distilled
+                if not isinstance(item, dict) or not isinstance(item.get("content"), str) or not item["content"].strip():
+                    raise ValueError
+                tags = item.get("tags", [])
+                if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+                    raise ValueError
+                results.append(MemoryEntry(
+                    content=item["content"].strip(), layer="semantic", importance=7.0, status="active",
+                    tags=list(dict.fromkeys([*tags, "distilled"])),
+                ))
+        except ValueError:
+            raise ValueError("invalid distillation response") from None
+        return results
 
     async def reflect_on_retrieval(
         self,
         query: str,
         retrieved_memories: list,
         llm_client=None,
+        session_id: str | None = None,
     ) -> dict:
         """
         记忆反思（Reflexion模式）：评估检索质量，生成改进建议
@@ -287,8 +272,8 @@ class ForgettingMechanism:
 只输出JSON。"""
 
         try:
-            resp = await llm_client.chat([{"role": "user", "content": prompt}], temperature=0)
-            import json
+            resp = await llm_client.chat([{"role": "user", "content": prompt}], temperature=0,
+                                         **({"session_id": session_id} if session_id else {}))
             result = json.loads(resp.text.strip())
             return {
                 "quality_score": max(0.0, min(1.0, float(result.get("quality_score", 0.5)))),
@@ -312,16 +297,16 @@ class ForgettingMechanism:
         contradiction_patterns = [
             ("不是", "是"), ("不要", "要"), ("不喜欢", "喜欢"),
             ("不想", "想"), ("没有", "有"), ("不会", "会"),
-            ("不能", "能"), ("不打算", "打算"), ("不再", ""),
+            ("不能", "能"), ("不打算", "打算"),
         ]
 
         potential_contradictions = []
         for entry in existing_entries:
             for neg_word, pos_word in contradiction_patterns:
-                if neg_word in new_content and pos_word in entry.content:
+                if neg_word in new_content and pos_word in entry.content.replace(neg_word, ""):
                     potential_contradictions.append(entry.id)
                     break
-                if neg_word in entry.content and pos_word in new_content:
+                if neg_word in entry.content and pos_word in new_content.replace(neg_word, ""):
                     potential_contradictions.append(entry.id)
                     break
 
@@ -351,7 +336,7 @@ class ForgettingMechanism:
                 continue
             old_vec = np.array(entry.embedding, dtype=np.float32)
             old_norm = np.linalg.norm(old_vec)
-            if old_norm == 0:
+            if old_vec.shape != new_vec.shape or not old_norm:
                 continue
             sim = np.dot(new_vec, old_vec) / (new_norm * old_norm)
             if sim > threshold:

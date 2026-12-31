@@ -20,12 +20,17 @@ import ast
 import operator
 import re
 import logging
+import json
+from pathlib import Path
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from .session_store import DEFAULT_DATA_DIR, atomic_json, file_lock
+
 logger = logging.getLogger(__name__)
+DEFAULT_REMINDER_PATH = DEFAULT_DATA_DIR / "reminders.json"
 
 
 # ============================================================
@@ -408,44 +413,111 @@ class ReminderTool(BaseTool):
     name = "set_reminder"
     description = "设置一个提醒。参数：提醒内容和时间描述。"
 
-    def __init__(self):
-        self._reminders: list[dict] = []
+    def __init__(self, path: str | Path | None = None) -> None:
+        """Use file persistence when a path is supplied, or isolated in-memory state otherwise."""
+        self.path = Path(path) if path is not None else None
+        self._lock = file_lock(self.path) if self.path is not None else None
         self._next_id = 1
+        if self.path is None:
+            self._reminders: list[dict] = []
+            return
+        with self._lock:
+            try:
+                self._reminders, self._next_id = self._read()
+            except (ValueError, OSError):
+                logger.warning("无法读取提醒文件")
+                self._reminders = []
+
+    def _read(self) -> tuple[list[dict], int]:
+        """Load the snapshot and its next ID while holding the persistence lock."""
+        if self.path is None:
+            return list(self._reminders), self._next_id
+        try:
+            raw = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return [], 1
+        value = json.loads(raw) if raw.strip() else []
+        reminders = value.get("reminders") if isinstance(value, dict) else value
+        if not isinstance(reminders, list) or any(
+            not isinstance(item, dict) or type(item.get("id")) is not int
+            or not isinstance(item.get("text"), str) or not isinstance(item.get("time"), str)
+            for item in reminders
+        ):
+            raise ValueError("invalid reminder store")
+        minimum_id = max((item["id"] for item in reminders), default=0) + 1
+        next_id = value.get("next_id", minimum_id) if isinstance(value, dict) else minimum_id
+        if type(next_id) is not int or next_id < minimum_id:
+            raise ValueError("invalid reminder ID")
+        return reminders, next_id
 
     def execute(self, text: str = "", time: str = "") -> ToolResult:
+        """Persist a reminder and return its generated identifier."""
         if not text.strip():
             return ToolResult(success=False, error="提醒内容不能为空")
+        if self.path is None:
+            reminder = {
+                "id": self._next_id, "text": text.strip(), "time": time.strip() or "稍后",
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            self._next_id += 1
+            self._reminders.append(reminder)
+            return ToolResult(
+                success=True,
+                output=f"已设置提醒 #{reminder['id']}：{reminder['text']}（{reminder['time']}）",
+                data=reminder,
+            )
+        with self._lock:
+            try:
+                reminders, next_id = self._read()
+                reminder = {
+                    "id": next_id, "text": text.strip(), "time": time.strip() or "稍后",
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                }
+                reminders.append(reminder)
+                atomic_json(self.path, {"reminders": reminders, "next_id": next_id + 1})
+                self._reminders = reminders
+                self._next_id = next_id + 1
+            except (ValueError, OSError):
+                logger.warning("无法更新提醒文件")
+                return ToolResult(success=False, error="提醒文件无法更新")
+        return ToolResult(success=True, output=f"已设置提醒 #{next_id}：{reminder['text']}（{reminder['time']}）",
+                          data=reminder)
 
-        reminder = {
-            "id": self._next_id,
-            "text": text.strip(),
-            "time": time.strip() if time else "稍后",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        self._next_id += 1
-        self._reminders.append(reminder)
-
-        output = f"✅ 已设置提醒 #{reminder['id']}：{reminder['text']}"
-        if reminder['time']:
-            output += f"（时间：{reminder['time']}）"
-
-        logger.info(f"提醒设置: {reminder}")
-        return ToolResult(
-            success=True,
-            output=output,
-            data=reminder,
-        )
+    def delete_reminder(self, reminder_id: int) -> ToolResult:
+        """Remove one reminder and persist the remaining entries."""
+        if self.path is None:
+            updated = [item for item in self._reminders if item["id"] != reminder_id]
+            if len(updated) == len(self._reminders):
+                return ToolResult(success=False, error="提醒不存在")
+            self._reminders = updated
+            return ToolResult(success=True, output="已删除提醒")
+        with self._lock:
+            try:
+                reminders, next_id = self._read()
+                updated = [item for item in reminders if item["id"] != reminder_id]
+                if len(updated) == len(reminders):
+                    return ToolResult(success=False, error="提醒不存在")
+                atomic_json(self.path, {"reminders": updated, "next_id": next_id})
+                self._reminders = updated
+            except (ValueError, OSError):
+                logger.warning("无法更新提醒文件")
+                return ToolResult(success=False, error="提醒文件无法更新")
+        return ToolResult(success=True, output="已删除提醒")
 
     def list_reminders(self) -> ToolResult:
-        """列出所有提醒"""
-        if not self._reminders:
-            return ToolResult(success=True, output="暂无提醒", data={"reminders": []})
-        lines = [f"#{r['id']} {r['text']} ({r['time']})" for r in self._reminders]
-        return ToolResult(
-            success=True,
-            output="📋 当前提醒：\n" + "\n".join(lines),
-            data={"reminders": self._reminders},
-        )
+        """Read the latest reminders across tool instances."""
+        if self.path is None:
+            reminders = list(self._reminders)
+        else:
+            with self._lock:
+                try:
+                    reminders = self._read()[0]
+                except (ValueError, OSError):
+                    logger.warning("无法读取提醒文件")
+                    return ToolResult(success=False, error="提醒文件无法读取")
+                self._reminders = reminders
+        lines = [f"#{item['id']} {item['text']} ({item['time']})" for item in reminders]
+        return ToolResult(success=True, output="\n".join(lines) or "暂无提醒", data={"reminders": reminders})
 
     def get_schema(self) -> dict:
         return {
@@ -508,7 +580,7 @@ class ToolRegistry:
 # 默认工具注册
 # ============================================================
 
-def create_default_registry(retriever=None) -> ToolRegistry:
+def create_default_registry(retriever=None, reminder_path: str | Path | None = None) -> ToolRegistry:
     """创建默认工具注册中心"""
     registry = ToolRegistry()
 
@@ -518,6 +590,6 @@ def create_default_registry(retriever=None) -> ToolRegistry:
 
     memory_tool = MemoryQueryTool(retriever=retriever)
     registry.register(memory_tool)
-    registry.register(ReminderTool())
+    registry.register(ReminderTool(reminder_path))
 
     return registry

@@ -19,14 +19,22 @@
 
 from __future__ import annotations
 
-import math
 import logging
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import yaml
 import numpy as np
+
+from .bm25 import BM25Scorer
+
+if TYPE_CHECKING:
+    from ..embedding.model import EmbeddingModel
+    from ..memory.forgetting import ForgettingMechanism
+    from ..memory.graph import MemoryGraph
+    from ..memory.storage import MemoryEntry, MemoryStore
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +46,7 @@ class RetrievalResult:
     content: str = ""
     layer: str = ""
     
-    # 四个信号得分（归一化到 [0,1]）
+    # 五个信号得分（归一化到 [0,1]）
     score_sim: float = 0.0       # 语义相似度
     score_recency: float = 0.0   # 时间衰减
     score_importance: float = 0.0 # 重要性
@@ -86,10 +94,11 @@ class HybridRetriever:
 
         # 从配置读取权重
         w = self.cfg.get("retrieval", {}).get("weights", {})
-        self.alpha = w.get("alpha", 0.35)      # 语义
-        self.beta = w.get("beta", 0.25)         # 时间
-        self.gamma = w.get("gamma", 0.20)       # 重要性
-        self.delta = w.get("delta", 0.20)       # 图激活
+        self.alpha = w.get("alpha", 0.30)      # 语义
+        self.beta = w.get("beta", 0.20)        # 时间
+        self.gamma = w.get("gamma", 0.15)      # 重要性
+        self.delta = w.get("delta", 0.15)      # 图激活
+        self.epsilon = w.get("epsilon", 0.20)  # BM25
         
         # 检索参数
         rp = self.cfg.get("retrieval", {})
@@ -103,25 +112,29 @@ class HybridRetriever:
         self.enable_graph_activation = rp.get("enable_graph_activation", True)
         self.enable_bm25 = rp.get("enable_bm25", True)  # BM25信号
 
-        # BM25权重（参考Mem0混合检索策略）
-        self.epsilon = rp.get("weights", {}).get("epsilon", 0.20)  # BM25权重
-
         # 图参数（从 retrieval 节读取，与 memory.yaml 配置位置一致）
         self.graph_bfs_max_hops = rp.get("graph_bfs_max_hops", 3)
         self.graph_decay = rp.get("graph_activation_decay", 0.6)
 
         # 延迟初始化的组件（由 Agent 主控注入）
-        self._store = None          # MemoryStore
-        self._embedder = None       # EmbeddingModel
-        self._graph = None          # MemoryGraph
-        self._forgetting = None     # ForgettingMechanism
-        self._bm25 = None           # BM25Scorer
-        self._cached_bm25_scores = {}  # BM25 scores cache
+        self._store: MemoryStore | None = None
+        self._embedder: EmbeddingModel | None = None
+        self._graph: MemoryGraph | None = None
+        self._forgetting: ForgettingMechanism | None = None
+        self._bm25: BM25Scorer | None = None
+        self._ablation_baseline: dict[str, tuple[bool, float]] | None = None
 
-    def bind_components(self, store=None, embedder=None, graph=None, forgetting=None):
+    def bind_components(
+        self,
+        store: MemoryStore | None = None,
+        embedder: EmbeddingModel | None = None,
+        graph: MemoryGraph | None = None,
+        forgetting: ForgettingMechanism | None = None,
+    ) -> None:
         """绑定依赖组件（延迟注入模式）"""
-        if store is not None:
+        if store is not None and store is not self._store:
             self._store = store
+            self._bm25 = BM25Scorer()
         if embedder is not None:
             self._embedder = embedder
         if graph is not None:
@@ -131,10 +144,16 @@ class HybridRetriever:
 
         # 初始化BM25索引
         if self._bm25 is None:
-            from .bm25 import BM25Scorer
             self._bm25 = BM25Scorer()
+        self._sync_bm25_index()
 
-    def _validate(self):
+    def _sync_bm25_index(self) -> None:
+        """Use the current active snapshot, including direct store writes."""
+        get_all_active = getattr(self._store, "get_all_active", None)
+        if self._bm25 is not None and callable(get_all_active):
+            self._bm25.sync_from_entries(get_all_active())
+
+    def _validate(self) -> None:
         """检查必要组件是否已绑定"""
         assert self._store is not None, "HybridRetriever 需要绑定 MemoryStore"
         assert self._embedder is not None, "HybridRetriever 需要绑定 EmbeddingModel"
@@ -147,12 +166,12 @@ class HybridRetriever:
         final_k: Optional[int] = None,
     ) -> list[RetrievalResult]:
         """
-        执行四信号混合检索
+        执行两阶段五信号混合检索
 
         Args:
             query: 查询文本
             query_embedding: 预计算的查询向量（可选，不传则自动计算）
-            top_k: 向量初筛数量
+            top_k: 向量和关键词初筛数量，以及可补入的图节点上限
             final_k: 最终返回数量
 
         Returns:
@@ -169,35 +188,111 @@ class HybridRetriever:
                 q_vec = q_vec.reshape(1, -1)
             query_embedding = q_vec[0].tolist()
 
-        # Step 2: 向量初筛（语义信号）
-        candidates = self._store.search(
+        # Stage 1: merge lexical and vector candidates before selecting seeds.
+        vector_candidates = self._store.search(
             query_embedding=query_embedding,
             n_results=top_k,
             where_filter={"status": "active"},
         )
+        candidates = {entry.id: entry for entry in vector_candidates if entry.status == "active"}
+        bm25_scores: dict[str, float] = {}
+        if self.enable_bm25 and self._bm25 is not None:
+            self._sync_bm25_index()
+            # Keep the complete normalized scores for both seed selection and reranking.
+            bm25_scores = self._bm25.score(query, top_k=None)
+            lexical_count = 0
+            for doc_id in bm25_scores:
+                if doc_id not in candidates:
+                    entry = self._store.get(doc_id)
+                    if entry is None or entry.status != "active":
+                        continue
+                    candidates[doc_id] = entry
+                lexical_count += 1
+                if lexical_count >= top_k:
+                    break
 
         if not candidates:
             logger.info(f"查询 '{query[:30]}...' 未匹配到任何记忆")
             return []
 
-        # Step 2.5: BM25关键词预计算（参考Mem0混合检索）
-        self._cached_bm25_scores = {}
-        if self.enable_bm25 and self._bm25:
-            self._cached_bm25_scores = self._bm25.score(query, top_k=top_k)
+        # Stage 2: expand graph hits, then rank every candidate on the same signals.
+        activations: dict[str, float] = {}
+        min_hops: dict[str, int] = {}
+        if self.enable_graph_activation and self._graph is not None:
+            seeds = self._select_graph_seeds(candidates, query_embedding, bm25_scores)
+            if seeds:
+                activations, min_hops = self._graph.bfs_activate_multi(
+                    seeds, max_hops=self.graph_bfs_max_hops, decay=self.graph_decay,
+                )
+                added = 0
+                for doc_id in sorted(activations, key=lambda doc_id: (-activations[doc_id], doc_id)):
+                    if added >= top_k or activations[doc_id] <= 0.05:
+                        break
+                    if doc_id not in candidates:
+                        entry = self._store.get(doc_id)
+                        if entry is not None and entry.status == "active":
+                            candidates[doc_id] = entry
+                            added += 1
 
-        # Step 3: 对每个候选计算五维得分
-        scored = []
-        now_ts = datetime.now(timezone.utc)
-
-        for entry in candidates:
-            result = self._compute_scores(entry, query_embedding, now_ts)
-            scored.append(result)
-
-        # Step 4: 按综合得分排序，取 Top-K
-        scored.sort(key=lambda r: r.final_score, reverse=True)
+        now = datetime.now(timezone.utc)
+        scored = [
+            self._compute_scores(entry, query_embedding, now, activations.get(doc_id, 0.0),
+                                 min_hops.get(doc_id, 0), bm25_scores.get(doc_id, 0.0))
+            for doc_id, entry in candidates.items()
+        ]
+        scored.sort(key=lambda result: (-result.final_score, result.memory_id))
         return scored[:final_k]
 
-    def _compute_scores(self, entry, query_vec, now) -> RetrievalResult:
+    def _select_graph_seeds(
+        self,
+        candidates: dict[str, MemoryEntry],
+        query_vec: list[float],
+        bm25_scores: dict[str, float],
+    ) -> dict[str, float]:
+        """Use up to five candidates with positive semantic or lexical evidence."""
+        semantic_weight = self.alpha if self.enable_semantic else 0.0
+        lexical_weight = self.epsilon if self.enable_bm25 else 0.0
+        weight_sum = semantic_weight + lexical_weight
+        if weight_sum <= 0:
+            return {}
+        relevant = []
+        for doc_id, entry in candidates.items():
+            similarity = self._semantic_score(entry, query_vec) if semantic_weight else 0.5
+            positive_cosine = max(0.0, 2 * similarity - 1)
+            lexical = bm25_scores.get(doc_id, 0.0)
+            relevance = (semantic_weight * positive_cosine + lexical_weight * lexical) / weight_sum
+            if relevance > 0.35:
+                relevant.append((doc_id, min(1.0, relevance)))
+        return dict(sorted(relevant, key=lambda item: (-item[1], item[0]))[:5])
+
+    @staticmethod
+    def _semantic_score(entry: MemoryEntry, query_vec: list[float]) -> float:
+        """Map comparable cosine values to [0,1]. Unusable vectors receive zero."""
+        try:
+            with np.errstate(over="ignore", invalid="ignore"):
+                entry_vec = np.asarray(entry.embedding, dtype=np.float32)
+                query_vec_array = np.asarray(query_vec, dtype=np.float32)
+                if entry_vec.ndim != 1 or entry_vec.shape != query_vec_array.shape:
+                    return 0.0
+                norm = np.linalg.norm(query_vec_array) * np.linalg.norm(entry_vec)
+                if not np.isfinite(norm) or norm <= 0:
+                    return 0.0
+                cosine = float(np.dot(query_vec_array, entry_vec) / norm)
+        except (TypeError, ValueError, OverflowError):
+            return 0.0
+        if not math.isfinite(cosine):
+            return 0.0
+        return max(0.0, min(1.0, (cosine + 1) / 2))
+
+    def _compute_scores(
+        self,
+        entry: MemoryEntry,
+        query_vec: list[float],
+        now: datetime,
+        graph_activation: float,
+        graph_hops: int,
+        lexical_score: float,
+    ) -> RetrievalResult:
         """
         为单条记忆计算五信号得分 + 综合得分
 
@@ -223,31 +318,24 @@ class HybridRetriever:
 
           5. bm25(m,q) — BM25关键词匹配
              经典信息检索BM25算法，弥补语义检索对专有名词的不足
-             归一化到[0,1]（sigmoid归一化，参考Mem0策略）
+             按查询最高 BM25 得分归一化到 [0,1]
 
-        每个信号可独立开关（消融实验用），关闭时使用中性值0.5
+        每个信号可独立开关，关闭时该项贡献为零。
         """
-        from datetime import datetime, timezone
-
         r = RetrievalResult(
             memory_id=entry.id,
             content=entry.content,
             layer=entry.layer,
             importance_raw=entry.importance,
             retrievability=entry.retrievability,
+            score_graph_act=graph_activation,
+            graph_hops=graph_hops,
+            score_bm25=lexical_score,
         )
 
         # ===== Signal 1: 语义相似度 sim =====
-        if self.enable_semantic and entry.embedding:
-            entry_vec = np.array(entry.embedding, dtype=np.float32)
-            q_vec = np.array(query_vec, dtype=np.float32)
-            dot = np.dot(q_vec, entry_vec)
-            norm_q = np.linalg.norm(q_vec)
-            norm_e = np.linalg.norm(entry_vec)
-            cos_sim = dot / (norm_q * norm_e) if norm_q > 0 and norm_e > 0 else 0.0
-            r.score_sim = max(0.0, min(1.0, (cos_sim + 1) / 2))  # 映射到 [0,1]
-        else:
-            r.score_sim = 0.5  # 中性值
+        if self.enable_semantic:
+            r.score_sim = self._semantic_score(entry, query_vec)
 
         # ===== Signal 2: 时间衰减 recency =====
         if self.enable_recency and self._forgetting:
@@ -261,50 +349,12 @@ class HybridRetriever:
                 r.score_recency = r.retrievability  # R 值本身就是 [0,1]
             except (ValueError, TypeError):
                 r.score_recency = 0.5
-        else:
+        elif self.enable_recency:
             r.score_recency = 0.5
 
         # ===== Signal 3: 重要性 imp =====
         if self.enable_importance:
-            r.score_importance = (entry.importance - 1.0) / 9.0  # [1,10] → [0,1]
-        else:
-            r.score_importance = 0.5
-
-        # ===== Signal 4: 图关联激活 act =====
-        if self.enable_graph_activation and self._graph:
-            activations = self._graph.bfs_activate(
-                start_node=entry.id,
-                max_hops=self.graph_bfs_max_hops,
-                decay=self.graph_decay,
-            )
-            # 起始节点自身的激活值为 1.0（如果它在图中）
-            r.score_graph_act = activations.get(entry.id, 0.0)
-            
-            # 如果起始节点不在图中但有邻居被激活，取邻居最大值的衰减
-            if r.score_graph_act == 0.0 and len(activations) > 0:
-                neighbors = self._graph.get_neighbors(entry.id)
-                if neighbors:
-                    max_neighbor_act = max(
-                        activations.get(nid, 0.0) for nid, _, _ in neighbors
-                    )
-                    r.score_graph_act = max_neighbor_act * self.graph_decay * 0.5
-            
-            # 记录跳数（从激活值反推近似跳数）
-            if entry.id in activations and r.score_graph_act > 0.001:
-                try:
-                    r.graph_hops = min(3, int(-math.log(max(0.001, r.score_graph_act)) / 
-                                               math.log(max(0.001, self.graph_decay))) + 1)
-                except (ValueError, ZeroDivisionError):
-                    r.graph_hops = 0
-        else:
-            r.score_graph_act = 0.0
-
-        # ===== Signal 5: BM25关键词匹配 =====
-        # 参考：Mem0 (2025) — BM25 sigmoid归一化 + 加法融合
-        r.score_bm25 = 0.0
-        if self.enable_bm25 and self._bm25:
-            bm25_scores = getattr(self, '_cached_bm25_scores', {})
-            r.score_bm25 = bm25_scores.get(entry.id, 0.0)
+            r.score_importance = max(0.0, min(1.0, (entry.importance - 1.0) / 9.0))
 
         # ===== 综合得分 =====
         r.final_score = (
@@ -317,7 +367,7 @@ class HybridRetriever:
 
         return r
 
-    def set_ablation(self, disable_signals: list[str] = None):
+    def set_ablation(self, disable_signals: list[str] | None = None) -> None:
         """
         设置消融配置（关闭指定信号）
 
@@ -325,7 +375,6 @@ class HybridRetriever:
             disable_signals: 要关闭的信号列表，
                             可选值: ["semantic", "recency", "importance", "graph_activation", "bm25"]
         """
-        disable_signals = disable_signals or []
         signal_map = {
             "semantic": ("enable_semantic", "alpha"),
             "recency": ("enable_recency", "beta"),
@@ -334,45 +383,33 @@ class HybridRetriever:
             "bm25": ("enable_bm25", "epsilon"),
         }
 
-        # 首次调用时保存原始权重
-        if not hasattr(self, '_original_weights'):
-            self._original_weights = {
-                'alpha': self.alpha, 'beta': self.beta,
-                'gamma': self.gamma, 'delta': self.delta,
-                'epsilon': self.epsilon,
-            }
-            for sig, (attr_name, _) in signal_map.items():
-                setattr(self, f'_original_{attr_name}', getattr(self, attr_name))
-
-        # 全部恢复：还原原始权重和开关
-        if not disable_signals:
-            for attr in ['alpha', 'beta', 'gamma', 'delta', 'epsilon']:
-                setattr(self, attr, self._original_weights[attr])
-            for sig, (attr_name, _) in signal_map.items():
-                setattr(self, attr_name, getattr(self, f'_original_{attr_name}', True))
-            logger.info("消融：已恢复全部信号和原始权重")
+        disabled = set(disable_signals or []) & signal_map.keys()
+        if not disabled:
+            if self._ablation_baseline is not None:
+                for signal, (enabled_attr, weight_attr) in signal_map.items():
+                    enabled, weight = self._ablation_baseline[signal]
+                    setattr(self, enabled_attr, enabled)
+                    setattr(self, weight_attr, weight)
+                self._ablation_baseline = None
             return
 
-        disabled_weights_sum = 0.0
+        # Capture the current baseline when an ablation cycle starts, including
+        # settings adjusted by callers since the last cycle.
+        baseline = self._ablation_baseline or {
+            signal: (getattr(self, enabled_attr), getattr(self, weight_attr))
+            for signal, (enabled_attr, weight_attr) in signal_map.items()
+        }
+        self._ablation_baseline = baseline
 
-        for sig in disable_signals:
-            if sig in signal_map:
-                attr_name, weight_attr = signal_map[sig]
-                setattr(self, attr_name, False)
-                # 关闭时权重归零
-                disabled_weights_sum += getattr(self, weight_attr)
-                setattr(self, weight_attr, 0.0)
-                logger.info(f"消融：已关闭信号 '{sig}'")
-
-        # 将关闭信号的权重按比例分配给剩余开启的信号
-        remaining_count = sum(1 for s in signal_map.values() if getattr(self, s[0], False))
-        if remaining_count > 0 and disabled_weights_sum > 0:
-            redistribution = disabled_weights_sum / remaining_count
-            for sig, (attr_name, weight_attr) in signal_map.items():
-                if getattr(self, attr_name, False):
-                    current = getattr(self, weight_attr)
-                    setattr(self, weight_attr, current + redistribution)
-            logger.info(f"消融权重重分配完成，每个开启信号额外 +{redistribution:.3f}")
+        active_weights = {}
+        for signal, (enabled_attr, weight_attr) in signal_map.items():
+            was_enabled, weight = baseline[signal]
+            enabled = was_enabled and signal not in disabled
+            setattr(self, enabled_attr, enabled)
+            active_weights[weight_attr] = weight if enabled else 0.0
+        total = math.fsum(active_weights.values())
+        for weight_attr, weight in active_weights.items():
+            setattr(self, weight_attr, weight / total if total > 0 else 0.0)
 
     def explain(self, query: str, n_results: int = 3) -> str:
         """
